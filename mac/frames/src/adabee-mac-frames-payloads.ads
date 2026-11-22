@@ -15,6 +15,21 @@ with AdaBee.MAC.Frames.Info_Elements.Payloads;
 package AdaBee.MAC.Frames.Payloads
   with Elaborate_Body, SPARK_Mode, Always_Terminates
 is
+   use all type Headers.Security_Level_Field;
+
+   subtype MIC_Length_Number is Bits_8 range 0 .. 16;
+
+   MIC_Length_LUT :
+     constant array (Headers.Security_Level_Field) of MIC_Length_Number :=
+       [None        => 0,
+        Reserved    => 0,
+        MIC_32      => 4,
+        MIC_64      => 8,
+        MIC_128     => 16,
+        ENC_MIC_32  => 4,
+        ENC_MIC_64  => 8,
+        ENC_MIC_128 => 16];
+   --  Lookup table for the MIC length in bytes
 
    procedure Decode_MAC_Payload_Layout
      (Frame               : Byte_Array;

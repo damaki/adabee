@@ -1122,6 +1122,9 @@ is
    --  Frame Payload --
    --------------------
 
+   --  The Frame Payload field takes up all remaining space in the MAC Payload
+   --  that is not occupied by the payload IEs or the MIC.
+
    function Is_Frame_Payload_Present (Frame : Byte_Array) return Boolean
    is (Get_MAC_Payload_Length (Frame)
        - Get_Payload_IE_Length (Frame)

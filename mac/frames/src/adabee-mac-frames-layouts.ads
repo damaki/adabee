@@ -262,6 +262,44 @@ is
       --  of their respective parts of the frame according to the decoder
       --  model's view of the frame.
 
+      procedure Lemma_MAC_Header_Layout_Preserved
+        (F1, F2 : Byte_Array; Layout : Frame_Layout)
+      with
+        Pre  =>
+          Headers.Decoder_Model.Is_MHR_Valid (F1)
+          and then MAC_Header_Layout_Matches_Model (F1, Layout)
+          and then F2'First = F1'First
+          and then F2'Last = F1'Last
+          and then
+            F1
+              (F1'First
+               .. F1'First + (Headers.Decoder_Model.MHR_Length (F1) - 1))
+            = F2
+                (F2'First
+                 .. F2'First + (Headers.Decoder_Model.MHR_Length (F1) - 1)),
+        Post => MAC_Header_Layout_Matches_Model (F2, Layout);
+      --  Lemma to prove that the layout is equal between two frame buffers
+      --  when the memory containing the MAC header is equal.
+
+      procedure Lemma_MAC_Payload_Layout_Preserved
+        (F1, F2 : Byte_Array; Layout : Frame_Layout)
+      with
+        Pre  =>
+          Headers.Decoder_Model.Is_MHR_Valid (F1)
+          and then MAC_Payload_Layout_Matches_Model (F1, Layout)
+          and then F2'First = F1'First
+          and then F2'Last = F1'Last
+          and then
+            F1
+              (F1'First
+               .. F1'First + (Headers.Decoder_Model.MHR_Length (F1) - 1))
+            = F2
+                (F2'First
+                 .. F2'First + (Headers.Decoder_Model.MHR_Length (F1) - 1)),
+        Post => MAC_Payload_Layout_Matches_Model (F2, Layout);
+      --  Lemma to prove that the MAC payload layout is equal between two frame
+      --  buffers when the memory containing the MAC header is equal.
+
    end Formal_Model;
 
 end AdaBee.MAC.Frames.Layouts;
