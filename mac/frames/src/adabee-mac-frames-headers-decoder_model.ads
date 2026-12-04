@@ -12,7 +12,9 @@ with AdaBee.MAC.Frames.Info_Elements.Payloads;
 --
 --  @description
 --  This package provides a formal specification for frame structure of MAC
---  headers according to IEEE 802.15.4-2024.
+--  headers according to IEEE 802.15.4-2024. This model supports Beacon, Data,
+--  Acknowledgement, MAC command, and Multipurpose frame types. Frak and
+--  Extended frame types are not supported.
 --
 --  Whereas the Encoder_Model defines the frame layout in terms of the content
 --  of a MAC_Header record, this model defines the frame layout based solely
