@@ -80,7 +80,7 @@ is
                    = Decoder_Model.Get_Src_Address_Mode (Buffer)
                  and then Frame_Control.PAN_ID_Present = Not_Present
                  and then Frame_Control.Security_Enabled = Disabled
-                 and then Frame_Control.SN_Suppression = Suppressed
+                 and then Frame_Control.SN_Suppression = Not_Suppressed
                  and then Frame_Control.Frame_Pending = Not_Pending
                  and then Frame_Control.Frame_Version = IEEE_802_15_4_2003
                  and then Frame_Control.Ack_Required = Not_Required
@@ -1033,7 +1033,7 @@ is
          Src_Address_Mode   => Not_Present,
          PAN_ID_Present     => Not_Present,
          Security_Enabled   => Disabled,
-         SN_Suppression     => Suppressed,
+         SN_Suppression     => Not_Suppressed,
          Frame_Pending      => Not_Pending,
          Frame_Version      => Frame_Version_Field'First,
          Ack_Required       => Not_Required,
@@ -1064,7 +1064,7 @@ is
                Src_Address_Mode   => Short_FC.Src_Address_Mode,
                PAN_ID_Present     => Not_Present,
                Security_Enabled   => Disabled,
-               SN_Suppression     => Suppressed,
+               SN_Suppression     => Not_Suppressed,
                Frame_Pending      => Not_Pending,
                Frame_Version      => Frame_Version_Field'First,
                Ack_Required       => Not_Required,

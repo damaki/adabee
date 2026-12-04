@@ -353,13 +353,16 @@ is
           Long_Frame_Control => FC.Long_Frame_Control,
           Dest_Address_Mode  => FC.Dest_Address_Mode,
           Src_Address_Mode   => FC.Src_Address_Mode,
-          PAN_ID_Present     => Not_Present,
-          Security_Enabled   => Disabled,
-          SN_Suppression     => Suppressed,
-          Frame_Pending      => Not_Pending,
-          Frame_Version      => IEEE_802_15_4_2003,
-          Ack_Required       => Not_Required,
-          IE_Present         => Not_Present));
+
+          --  Fields in the second octet are assumed to be zero.
+          --  Ref. IEEE 802.15.4-2024 Section 7.3.5.3
+          PAN_ID_Present     => PAN_ID_Present_Field'Val (0),
+          Security_Enabled   => Security_Enabled_Field'Val (0),
+          SN_Suppression     => Seq_Number_Suppression_Field'Val (0),
+          Frame_Pending      => Frame_Pending_Field'Val (0),
+          Frame_Version      => Frame_Version_Field'Val (0),
+          Ack_Required       => Ack_Required_Field'Val (0),
+          IE_Present         => IE_Present_Field'Val (0)));
 
    subtype Valid_MP_Long_Frame_Control_Field is MP_Long_Frame_Control_Field
    with
@@ -371,7 +374,7 @@ is
        and then
          (if Valid_MP_Long_Frame_Control_Field.Long_Frame_Control = Short
           then
-            Valid_MP_Long_Frame_Control_Field.SN_Suppression = Suppressed
+            Valid_MP_Long_Frame_Control_Field.SN_Suppression = Not_Suppressed
             and then
               Valid_MP_Long_Frame_Control_Field.PAN_ID_Present = Not_Present
             and then
@@ -1141,7 +1144,7 @@ is
             and then MHR.AR = Not_Required
             and then MHR.IE_Present = Not_Present
             and then MHR.Frame_Version = IEEE_802_15_4_2003
-            and then MHR.Sequence_Number.Suppression = Suppressed
+            and then MHR.Sequence_Number.Suppression = Not_Suppressed
             and then not MHR.Destination_PAN_ID.Present
             and then MHR.Aux_Security_Header.Security_Enabled = Disabled))
    with Ghost;

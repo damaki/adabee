@@ -385,7 +385,7 @@ is
    is (if Get_Frame_Type (Frame) /= Multipurpose
        then Get_FC (Frame).SN_Suppression
        elsif Get_MP_S_FC (Frame).Long_Frame_Control = Short
-       then Suppressed
+       then Not_Suppressed
        else Get_MP_L_FC (Frame).SN_Suppression)
    with Pre => Frame_Control_Valid (Frame);
    --  Read the sequence number suppression bit from the frame control field
@@ -412,17 +412,11 @@ is
    --  field.
 
    function Is_Sequence_Number_Present (Frame : Byte_Array) return Boolean
-   is (case Supported_Frame_Types (Get_Frame_Type (Frame)) is
-         when General_Frame_Types =>
-           Get_FC (Frame).SN_Suppression = Not_Suppressed,
-
-         when Multipurpose        =>
-           Get_MP_S_FC (Frame).Long_Frame_Control = Long
-           and then Get_MP_L_FC (Frame).SN_Suppression = Not_Suppressed)
+   is (Get_Seq_Number_Suppression (Frame) = Not_Suppressed)
    with
      Pre  => Frame_Control_Valid (Frame),
      Post =>
-       (if Is_Sequence_Number_Present'Result
+       (if not Is_Sequence_Number_Present'Result
         then Get_Frame_Control_Length (Frame) = 2);
    --  Returns True if and only if the frame contains the sequence number field
 

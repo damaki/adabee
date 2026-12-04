@@ -693,7 +693,7 @@ is
    begin
       if Get_Frame_Type (Frame) = Multipurpose then
          if From_Bytes (Frame (Frame'First)).Long_Frame_Control = Short then
-            return Suppressed;
+            return Not_Suppressed;
          else
             L_FC := From_Bytes (Frame (Frame'First .. Frame'First + 1));
             return L_FC.SN_Suppression;
