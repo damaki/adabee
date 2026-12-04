@@ -21,7 +21,8 @@ private package AdaBee.MAC.MLME.MLME_FSM
 is
 
    use all type AdaBee.MAC.MLME.SAP.MLME_Request_Kind;
-   use type AdaBee.MAC.MLME.PIB.PIB_Attributes;
+   use type AdaBee.MAC.MLME.PIB.MAC_PIB_Attributes;
+   use type AdaBee.MAC.MLME.PIB.Sec_PIB_Attributes;
 
    type State_Kind is (Idle, Exiting_Sleep, Scan_Active);
 
@@ -73,7 +74,10 @@ is
        and then SAP.Requests.Is_Null (Handle),
      Contract_Cases    =>
        (SAP.Requests.Request_Reference (Handle).all.RESET.Set_Default_PIB
-        = True  => AdaBee.MAC.MLME.PIB.DB = AdaBee.MAC.MLME.PIB.Default_PIB,
+        = True  =>
+          AdaBee.MAC.MLME.PIB.DB = AdaBee.MAC.MLME.PIB.Default_MAC_PIB
+          and then
+            AdaBee.MAC.MLME.PIB.Sec_DB = AdaBee.MAC.MLME.PIB.Default_Sec_PIB,
 
         SAP.Requests.Request_Reference (Handle).all.RESET.Set_Default_PIB
         = False => AdaBee.MAC.MLME.PIB.DB = AdaBee.MAC.MLME.PIB.DB'Old);

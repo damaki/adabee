@@ -4,7 +4,8 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 --
 
-with AdaBee.Crypto;
+with AdaBee.MAC.MLME.PIB.Device_List_Operations;
+with AdaBee.MAC.MLME.PIB.Key_ID_Lookup_Operations;
 
 package body AdaBee.MAC.MLME.PIB
   with SPARK_Mode
@@ -14,34 +15,6 @@ is
    use all type AdaBee.MAC.MLME.SAP.PIB_Attribute_Kind;
    use all type AdaBee.MAC.MLME.Security_Types.Key_ID_Lookup_Descriptor;
 
-   Sec_Key_ID_Lookup_List_Enabled : constant Boolean :=
-     Adabee_Mlme_Config.Sec_Key_ID_Lookup_List_Max_Length > 0;
-
-   Sec_Device_List_Enabled : constant Boolean :=
-     Adabee_Mlme_Config.Sec_Device_List_Max_Length > 0;
-
-   Sec_Security_Level_List_Enabled : constant Boolean :=
-     Adabee_Mlme_Config.Sec_Security_Level_List_Max_Length > 0;
-
-   procedure Install_Key_And_Set_Descriptor
-     (Source : Security_Types.Key_ID_Lookup_Descriptor;
-      Target : in out Security_Types.Key_ID_Lookup_Descriptor;
-      Status : in out Status_Code)
-   with
-     Global => (In_Out => AdaBee.Crypto.Crypto_Engine),
-     Pre    => Status = Success and then not Target'Constrained,
-     Post   =>
-       --  Descriptors that do not contain key material are copied directly.
-       (if not Source.Key_Item.Key.Contains_Key_Data
-        then Target = Source and then Status = Success)
-
-       --  If Target was written, then it never contains key material
-       --  (it contains a key ID only).
-       and then
-         (if Status = Success
-          then not Target.Key_Item.Key.Contains_Key_Data
-          else Target = Target'Old);
-
    -----------
    -- Reset --
    -----------
@@ -49,6 +22,7 @@ is
    procedure Reset is
    begin
       DB := (others => <>);
+      Sec_DB := (others => <>);
 
       PHY.Set_CCA_Mode (PHY.ALOHA);
    end Reset;
@@ -60,12 +34,15 @@ is
    procedure SET_Request (Handle : in out SAP.Requests.Service_Handle) is
 
       function Is_SET_Request (Request : SAP.MLME_Request_Type) return Boolean
-      is (Request.Kind = MLME_SET_Req);
+      is (Request.Kind = MLME_SET_Req and then SAP.Valid_Request (Request));
 
       procedure Process_Request
         (Request : SAP.MLME_Request_Type; Confirm : out SAP.MLME_Confirm_Type)
       with
-        Pre  => Request.Kind = MLME_SET_Req and then not Confirm'Constrained,
+        Pre  =>
+          Request.Kind = MLME_SET_Req
+          and then SAP.Valid_Request (Request)
+          and then not Confirm'Constrained,
         Post => SAP.Valid_Confirm (Request, Confirm);
 
       procedure Process_Request
@@ -118,97 +95,32 @@ is
                AdaBee.PHY.Set_CCA_Mode (Request.SET.CCA_Mode);
 
             when Sec_Key_ID_Lookup_List              =>
-
-               pragma
-                 Warnings
-                   (GNATprove,
-                    Off,
-                    "statement has no effect",
-                    Reason => "Conditionally compiled code");
-
-               pragma
-                 Warnings
-                   (GNATprove,
-                    Off,
-                    "this statement is never reached",
-                    Reason => "Conditionally compiled code");
-
-               if Sec_Key_ID_Lookup_List_Enabled then
-                  Install_Key_And_Set_Descriptor
-                    (Source => Request.SET.Key_Descriptor,
-                     Target =>
-                       DB.Sec_Key_ID_Lookup_List (Request.SET.Key_Index),
-                     Status => Confirm.SET.Status);
-               else
-                  Confirm.SET.Status := Not_Supported;
-               end if;
-
-               pragma Warnings (GNATprove, On);
+               Key_ID_Lookup_Operations.Process_SET_Sec_Key_ID_Lookup_List
+                 (Request.SET, Confirm.SET);
 
             when Sec_Device_List                     =>
-
-               pragma
-                 Warnings
-                   (GNATprove,
-                    Off,
-                    "statement has no effect",
-                    Reason => "Conditionally compiled code");
-
-               pragma
-                 Warnings
-                   (GNATprove,
-                    Off,
-                    "this statement is never reached",
-                    Reason => "Conditionally compiled code");
-
-               if Sec_Device_List_Enabled then
-                  DB.Sec_Device_List (Request.SET.Device_Index) :=
-                    Request.SET.Device_Descriptor;
-               else
-                  Confirm.SET.Status := Not_Supported;
-               end if;
-
-               pragma Warnings (GNATprove, On);
+               Device_List_Operations.Process_SET_Sec_Device_List
+                 (Request.SET, Confirm.SET);
 
             when Sec_Security_Level_List             =>
-
-               pragma
-                 Warnings
-                   (GNATprove,
-                    Off,
-                    "statement has no effect",
-                    Reason => "Conditionally compiled code");
-
-               pragma
-                 Warnings
-                   (GNATprove,
-                    Off,
-                    "this statement is never reached",
-                    Reason => "Conditionally compiled code");
-
-               if Sec_Security_Level_List_Enabled then
-                  DB.Sec_Security_Level_List
-                    (Request.SET.Security_Level_Index) :=
-                    Request.SET.Security_Level_Descriptor;
-               else
-                  Confirm.SET.Status := Not_Supported;
-               end if;
-
-               pragma Warnings (GNATprove, On);
+               PIB.Sec_DB.Sec_Security_Level_List
+                 (Request.SET.Security_Level_Index) :=
+                 Request.SET.Security_Level_Descriptor;
 
             when Sec_Frame_Counter                   =>
-               DB.Sec_Frame_Counter := Request.SET.Frame_Counter;
+               Sec_DB.Sec_Frame_Counter := Request.SET.Frame_Counter;
 
             when Sec_Auto_Request_Security_Params    =>
-               DB.Sec_Auto_Request_Security_Params :=
+               Sec_DB.Sec_Auto_Request_Security_Params :=
                  Request.SET.Security_Params;
 
             when Sec_Enhanced_Beacon_Security_Params =>
-               DB.Sec_Enhanced_Beacon_Security_Params :=
+               Sec_DB.Sec_Enhanced_Beacon_Security_Params :=
                  Request.SET.Security_Params;
 
             when Sec_Beacon_Security_Params          =>
-               DB.Sec_Beacon_Security_Params := Request.SET.Security_Params;
+               Sec_DB.Sec_Beacon_Security_Params :=
+                 Request.SET.Security_Params;
 
          end case;
       end Process_Request;
@@ -360,57 +272,24 @@ is
                      CCA_Mode      => CCA_Mode));
 
             when Sec_Key_ID_Lookup_List              =>
-               if Sec_Key_ID_Lookup_List_Enabled then
-                  Confirm :=
-                    (Kind => MLME_GET_Cfm,
-                     GET  =>
-                       (PIB_Attribute  => Sec_Key_ID_Lookup_List,
-                        Status         => Success,
-                        Key_Descriptor =>
-                          PIB.DB.Sec_Key_ID_Lookup_List
-                            (Request.GET.Key_Index)));
-               else
-                  Confirm :=
-                    (Kind => MLME_GET_Cfm,
-                     GET  =>
-                       (PIB_Attribute => Sec_Key_ID_Lookup_List,
-                        Status        => Not_Supported));
-               end if;
+               Confirm := (Kind => MLME_GET_Cfm, GET => <>);
+               Key_ID_Lookup_Operations.Process_GET_Sec_Key_ID_Lookup_List
+                 (Request.GET, Confirm.GET);
 
             when Sec_Device_List                     =>
-               if Sec_Device_List_Enabled then
-                  Confirm :=
-                    (Kind => MLME_GET_Cfm,
-                     GET  =>
-                       (PIB_Attribute     => Sec_Device_List,
-                        Status            => Success,
-                        Device_Descriptor =>
-                          PIB.DB.Sec_Device_List (Request.GET.Device_Index)));
-               else
-                  Confirm :=
-                    (Kind => MLME_GET_Cfm,
-                     GET  =>
-                       (PIB_Attribute => Sec_Device_List,
-                        Status        => Not_Supported));
-               end if;
+               Confirm := (Kind => MLME_GET_Cfm, GET => <>);
+               Device_List_Operations.Process_GET_Sec_Device_List
+                 (Request.GET, Confirm.GET);
 
             when Sec_Security_Level_List             =>
-               if Sec_Security_Level_List_Enabled then
-                  Confirm :=
-                    (Kind => MLME_GET_Cfm,
-                     GET  =>
-                       (PIB_Attribute             => Sec_Security_Level_List,
-                        Status                    => Success,
-                        Security_Level_Descriptor =>
-                          PIB.DB.Sec_Security_Level_List
-                            (Request.GET.Security_Level_Index)));
-               else
-                  Confirm :=
-                    (Kind => MLME_GET_Cfm,
-                     GET  =>
-                       (PIB_Attribute => Sec_Security_Level_List,
-                        Status        => Not_Supported));
-               end if;
+               Confirm :=
+                 (Kind => MLME_GET_Cfm,
+                  GET  =>
+                    (PIB_Attribute             => Sec_Security_Level_List,
+                     Status                    => Success,
+                     Security_Level_Descriptor =>
+                       PIB.Sec_DB.Sec_Security_Level_List
+                         (Request.GET.Security_Level_Index)));
 
             when Sec_Frame_Counter                   =>
                Confirm :=
@@ -418,7 +297,7 @@ is
                   GET  =>
                     (PIB_Attribute => Sec_Frame_Counter,
                      Status        => Success,
-                     Frame_Counter => DB.Sec_Frame_Counter));
+                     Frame_Counter => Sec_DB.Sec_Frame_Counter));
 
             when Sec_Auto_Request_Security_Params    =>
                Confirm :=
@@ -426,7 +305,8 @@ is
                   GET  =>
                     (PIB_Attribute   => Sec_Auto_Request_Security_Params,
                      Status          => Success,
-                     Security_Params => DB.Sec_Auto_Request_Security_Params));
+                     Security_Params =>
+                       Sec_DB.Sec_Auto_Request_Security_Params));
 
             when Sec_Enhanced_Beacon_Security_Params =>
                Confirm :=
@@ -435,7 +315,7 @@ is
                     (PIB_Attribute   => Sec_Enhanced_Beacon_Security_Params,
                      Status          => Success,
                      Security_Params =>
-                       DB.Sec_Enhanced_Beacon_Security_Params));
+                       Sec_DB.Sec_Enhanced_Beacon_Security_Params));
 
             when Sec_Beacon_Security_Params          =>
                Confirm :=
@@ -443,7 +323,7 @@ is
                   GET  =>
                     (PIB_Attribute   => Sec_Beacon_Security_Params,
                      Status          => Success,
-                     Security_Params => DB.Sec_Beacon_Security_Params));
+                     Security_Params => Sec_DB.Sec_Beacon_Security_Params));
 
          end case;
       end Process_Request;
@@ -458,74 +338,5 @@ is
       Process_Request (Handle);
       SAP.Requests.Send_Confirm (Handle);
    end GET_Request;
-
-   ------------------------------------
-   -- Install_Key_And_Set_Descriptor --
-   ------------------------------------
-
-   procedure Install_Key_And_Set_Descriptor
-     (Source : Security_Types.Key_ID_Lookup_Descriptor;
-      Target : in out Security_Types.Key_ID_Lookup_Descriptor;
-      Status : in out Status_Code)
-   is
-      use all type AdaBee.Crypto.Status_Code;
-      use all type AdaBee.Crypto.Algorithm_Kind;
-
-      New_Key : Security_Types.Key_Holder;
-
-      Crypto_Status : AdaBee.Crypto.Status_Code;
-      Allocated_ID  : AdaBee.Crypto.Key_ID;
-   begin
-      if Source.Key_Item.Key.Contains_Key_Data then
-         case Source.Key_Item.Key.AEAD_Algorithm is
-            when AES_128_CCM_Star =>
-               AdaBee.Crypto.Import_Key
-                 (Key       => Source.Key_Item.Key.Key_128,
-                  Algorithm => AES_128_CCM_Star,
-                  ID        => Allocated_ID,
-                  Status    => Crypto_Status);
-
-               New_Key :=
-                 (AEAD_Algorithm    => AES_128_CCM_Star,
-                  Contains_Key_Data => False,
-                  Key_ID            => Allocated_ID);
-
-            when AES_128_CCM      =>
-               AdaBee.Crypto.Import_Key
-                 (Key       => Source.Key_Item.Key.Key_128,
-                  Algorithm => AES_128_CCM,
-                  ID        => Allocated_ID,
-                  Status    => Crypto_Status);
-
-               New_Key :=
-                 (AEAD_Algorithm    => AES_128_CCM,
-                  Contains_Key_Data => False,
-                  Key_ID            => Allocated_ID);
-
-            when AES_256_CCM      =>
-               AdaBee.Crypto.Import_Key
-                 (Key       => Source.Key_Item.Key.Key_256,
-                  Algorithm => AES_256_CCM,
-                  ID        => Allocated_ID,
-                  Status    => Crypto_Status);
-
-               New_Key :=
-                 (AEAD_Algorithm    => AES_256_CCM,
-                  Contains_Key_Data => False,
-                  Key_ID            => Allocated_ID);
-         end case;
-
-         if Crypto_Status /= Success then
-            Status := Security_Error;
-         else
-            Target :=
-              (Source
-               with delta
-                 Key_Item => (Source.Key_Item with delta Key => New_Key));
-         end if;
-      else
-         Target := Source;
-      end if;
-   end Install_Key_And_Set_Descriptor;
 
 end AdaBee.MAC.MLME.PIB;

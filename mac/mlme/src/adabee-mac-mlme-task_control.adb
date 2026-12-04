@@ -65,6 +65,8 @@ is
       Is_Operation_Complete_Event_Set : Boolean;
 
    begin
+      pragma Assert (for some E of Any_Event_Filter => E);
+
       --  Ensure that the PHY is off.
       --
       --  The initial condition of AdaBee.PHY states that the PHY is off,

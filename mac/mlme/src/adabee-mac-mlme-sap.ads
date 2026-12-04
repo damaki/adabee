@@ -37,6 +37,15 @@ package AdaBee.MAC.MLME.SAP
     Initializes    => Confirm_Monitors
 is
 
+   use type AdaBee.MAC.Frames.Headers.PAN_ID_Field;
+   use type AdaBee.MAC.Frames.Headers.Short_Address_Field;
+   use type AdaBee.MAC.Frames.Headers.Extended_Address_Field;
+   use type AdaBee.MAC.Frames.Headers.Key_ID_Mode_Field;
+   use type AdaBee.MAC.Frames.Headers.Key_Index_Field;
+   use type AdaBee.MAC.Frames.Headers.Variant_Address;
+   use type AdaBee.MAC.MLME.Security_Types.Sec_Device_List_Index;
+   use type AdaBee.MAC.MLME.Security_Types.Sec_Key_ID_Lookup_List_Index;
+   use all type AdaBee.MAC.Frames.Headers.Address_Mode_Field;
    use all type AdaBee.Crypto.Algorithm_Kind;
 
    --------------------
@@ -193,33 +202,101 @@ is
    subtype MAC_Max_CSMA_Backoffs_Range is Natural range 0 .. 5;
    subtype MAC_Max_Frame_Retries_Range is Natural range 0 .. 7;
 
-   --  Ensure that the range of Sec_Key_ID_Lookup_List_Index has at least one
-   --  value in its range to ensure it can always be initialized with a valid
-   --  value. This is necessary for the case where the security key ID lookup
-   --  list is disabled in the MLME configuration.
+   type List_Operation_Kind is (Insert, Remove);
 
-   Sec_Key_ID_Lookup_List_Index_Last : constant :=
-     (if Adabee_Mlme_Config.Sec_Key_ID_Lookup_List_Max_Length > 0
-      then Adabee_Mlme_Config.Sec_Key_ID_Lookup_List_Max_Length
-      else 1);
+   type Device_Lookup_Method_Kind is
+     (By_Index, By_Short_Address, By_Extended_Address);
 
-   Sec_Device_List_Index_Last : constant :=
-     (if Adabee_Mlme_Config.Sec_Device_List_Max_Length > 0
-      then Adabee_Mlme_Config.Sec_Device_List_Max_Length
-      else 1);
+   type Sec_Device_List_Entry_ID
+     (Lookup_Method : Device_Lookup_Method_Kind := By_Index)
+   is record
+      case Lookup_Method is
+         when By_Index =>
+            Device_Index : Security_Types.Sec_Device_List_Index := 1;
+            --  The index of the element in the secDeviceList
 
-   Sec_Security_Level_List_Index_Last : constant :=
-     (if Adabee_Mlme_Config.Sec_Security_Level_List_Max_Length > 0
-      then Adabee_Mlme_Config.Sec_Security_Level_List_Max_Length
-      else 1);
+         when By_Short_Address =>
+            Device_Short_Address : Frames.Headers.Short_Address_Field := 0;
+            --  The short address of the device descriptor in the secDeviceList
 
-   type Sec_Key_ID_Lookup_List_Index is
-     range 1 .. Sec_Key_ID_Lookup_List_Index_Last;
+         when By_Extended_Address =>
+            Device_Extended_Address : Frames.Headers.Extended_Address_Field :=
+              0;
+            --  The extended address of the device descriptor in the
+            --  secDeviceList.
+      end case;
+   end record;
+   --  Information to identify a device descriptor entry in the secDeviceList
+   --  PIB attribute.
+   --
+   --  A device descriptor can be identified by its index in the list, or
+   --  by its short or extended address.
 
-   type Sec_Device_List_Index is range 1 .. Sec_Device_List_Index_Last;
+   type Sec_Device_List_Operation
+     (Operation : List_Operation_Kind := Insert)
+   is record
+      case Operation is
+         when Insert =>
+            Descriptor : Security_Types.Device_Descriptor := (others => <>);
+            --  The device descriptor to add to the device list
 
-   type Sec_Security_Level_List_Index is
-     range 1 .. Sec_Security_Level_List_Index_Last;
+            Allow_Overwrite : Boolean := False;
+            --  When True, if an existing device descriptor entry is found with
+            --  the same extended address, then that entry is overwritten.
+            --
+            --  When False, if an existing device descriptor entry is found
+            --  with the same extended address, then Invalid_Parameter is
+            --  returned and the device list is not modified.
+
+         when Remove =>
+            Descriptor_ID : Sec_Device_List_Entry_ID := (others => <>);
+            --  Identifies the descriptor to be removed
+      end case;
+   end record;
+   --  Describes an operation to perform on the secDeviceList PIB attribute.
+
+   type Key_Lookup_Method_Kind is (By_Index, By_Key_ID, By_Device_Address);
+
+   type Sec_Key_ID_Lookup_ID
+     (Lookup_Method : Key_Lookup_Method_Kind := By_Index)
+   is record
+      case Lookup_Method is
+         when By_Index =>
+            Key_Index : Security_Types.Sec_Key_ID_Lookup_List_Index :=
+              Security_Types.Sec_Key_ID_Lookup_List_Index'First;
+
+         when By_Key_ID =>
+            Key_ID : Frames.Headers.Variant_Key_ID := (others => <>);
+
+         when By_Device_Address =>
+            Key_Device_PAN_ID : AdaBee.MAC.Frames.Headers.PAN_ID_Field := 0;
+
+            Key_Device_Addr : AdaBee.MAC.Frames.Headers.Variant_Address :=
+              (others => <>);
+      end case;
+   end record;
+
+   type Sec_Key_ID_Lookup_List_Operation
+     (Operation : List_Operation_Kind := Insert)
+   is record
+      case Operation is
+         when Insert =>
+            Descriptor : Security_Types.Key_ID_Lookup_Descriptor :=
+              (others => <>);
+            --  The key ID lookup descriptor to add to the PIB.
+
+            Allow_Overwrite : Boolean := False;
+            --  When True, if an existing key ID lookup descriptor is found
+            --  with the same key ID, then that entry is overwritten.
+            --
+            --  When False, if an existing device descriptor entry is found
+            --  with the same key ID, then Invalid_Parameter is returned and
+            --  the key ID lookup list is not modified.
+
+         when Remove =>
+            Descriptor_ID : Sec_Key_ID_Lookup_ID := (others => <>);
+      end case;
+   end record;
 
    type MLME_SET_Req_Type
      (PIB_Attribute : Writable_PIB_Attributes := MAC_Auto_Request)
@@ -262,24 +339,16 @@ is
             CCA_Mode : AdaBee.PHY.CCA_Mode_Kind := AdaBee.PHY.ALOHA;
 
          when Sec_Key_ID_Lookup_List =>
-            Key_Index : Sec_Key_ID_Lookup_List_Index :=
-              Sec_Key_ID_Lookup_List_Index'First;
-
-            Key_Descriptor :
-              AdaBee.MAC.MLME.Security_Types.Key_ID_Lookup_Descriptor :=
-                (others => <>);
+            Key_ID_Lookup_List_Op : Sec_Key_ID_Lookup_List_Operation :=
+              (others => <>);
 
          when Sec_Device_List =>
-            Device_Index : Sec_Device_List_Index :=
-              Sec_Device_List_Index'First;
-
-            Device_Descriptor :
-              AdaBee.MAC.MLME.Security_Types.Device_Descriptor :=
-                (others => <>);
+            Device_List_Op : Sec_Device_List_Operation := (others => <>);
 
          when Sec_Security_Level_List =>
-            Security_Level_Index : Sec_Security_Level_List_Index :=
-              Sec_Security_Level_List_Index'First;
+            Security_Level_Index :
+              Security_Types.Sec_Security_Level_List_Index :=
+                Security_Types.Sec_Security_Level_List_Index'First;
 
             Security_Level_Descriptor :
               AdaBee.MAC.MLME.Security_Types.Security_Level_Descriptor :=
@@ -298,6 +367,44 @@ is
                 (others => <>);
       end case;
    end record;
+
+   function Is_Valid_SET_Req (Request : MLME_SET_Req_Type) return Boolean
+   is (case Request.PIB_Attribute is
+         when Sec_Device_List        =>
+           (case Request.Device_List_Op.Operation is
+              when Insert =>
+                --  The device extended address cannot be the broadcast address
+                Request
+                  .Device_List_Op
+                  .Descriptor
+                  .Ext_Address
+                /= Frames.Headers.Broadcast_Extended_Address
+
+                --  The device short address cannot be an invalid address or
+                --  the broadcast address
+                and then
+                  Request.Device_List_Op.Descriptor.Short_Address
+                  not in Frames.Headers.Invalid_Short_Address
+                       | Frames.Headers.Broadcast_Short_Address,
+
+              when Remove => True),
+
+         when Sec_Key_ID_Lookup_List =>
+           (case Request.Key_ID_Lookup_List_Op.Operation is
+              when Insert =>
+                --  For mode 0 keys, a non-empty device address must be given
+                (if Request.Key_ID_Lookup_List_Op.Descriptor.Key_ID_Mode = 0
+                 then
+                   Request
+                     .Key_ID_Lookup_List_Op
+                     .Descriptor
+                     .Key_Device_Addr
+                     .Mode
+                   in Short | Extended),
+
+              when Remove => True),
+
+         when others                 => True);
 
    ----------------------
    -- MLME-SET.confirm --
@@ -325,16 +432,15 @@ is
    is record
       case PIB_Attribute is
          when Sec_Key_ID_Lookup_List =>
-            Key_Index : Sec_Key_ID_Lookup_List_Index :=
-              Sec_Key_ID_Lookup_List_Index'First;
+            Key_Lookup_ID : Sec_Key_ID_Lookup_ID := (others => <>);
 
          when Sec_Device_List =>
-            Device_Index : Sec_Device_List_Index :=
-              Sec_Device_List_Index'First;
+            Device_ID : Sec_Device_List_Entry_ID := (others => <>);
 
          when Sec_Security_Level_List =>
-            Security_Level_Index : Sec_Security_Level_List_Index :=
-              Sec_Security_Level_List_Index'First;
+            Security_Level_Index :
+              Security_Types.Sec_Security_Level_List_Index :=
+                Security_Types.Sec_Security_Level_List_Index'First;
 
          when others =>
             null;
@@ -398,10 +504,16 @@ is
                     AdaBee.MAC.MLME.Security_Types.Key_ID_Lookup_Descriptor :=
                       (others => <>);
 
+                  Key_Index : Security_Types.Sec_Key_ID_Lookup_List_Index :=
+                    Security_Types.Sec_Key_ID_Lookup_List_Index'First;
+
                when Sec_Device_List =>
                   Device_Descriptor :
                     AdaBee.MAC.MLME.Security_Types.Device_Descriptor :=
                       (others => <>);
+
+                  Device_Index : Security_Types.Sec_Device_List_Index :=
+                    Security_Types.Sec_Device_List_Index'First;
 
                when Sec_Security_Level_List =>
                   Security_Level_Descriptor :
@@ -436,7 +548,68 @@ is
 
    function Is_Valid_GET_Cfm
      (Request : MLME_GET_Req_Type; Confirm : MLME_GET_Cfm_Type) return Boolean
-   is (Confirm.PIB_Attribute = Request.PIB_Attribute);
+   is (Confirm.PIB_Attribute = Request.PIB_Attribute
+       and then
+         (if Confirm.PIB_Attribute = Sec_Device_List
+            and then Confirm.Status = Success
+          then
+            (case Request.Device_ID.Lookup_Method is
+               when By_Index            =>
+                 Confirm.Device_Index = Request.Device_ID.Device_Index,
+
+               when By_Short_Address    =>
+                 Confirm.Device_Descriptor.Short_Address
+                 = Request.Device_ID.Device_Short_Address,
+
+               when By_Extended_Address =>
+                 Confirm.Device_Descriptor.Ext_Address
+                 = Request.Device_ID.Device_Extended_Address)
+
+          elsif Confirm.PIB_Attribute = Sec_Key_ID_Lookup_List
+            and then Confirm.Status = Success
+          then
+            (case Request.Key_Lookup_ID.Lookup_Method is
+               when By_Index          =>
+                 Confirm.Key_Index = Request.Key_Lookup_ID.Key_Index,
+
+               when By_Key_ID         =>
+                 Confirm.Key_Descriptor.Key_ID_Mode
+                 = Request.Key_Lookup_ID.Key_ID.Mode
+
+                 and then
+                   (case Request.Key_Lookup_ID.Key_ID.Mode is
+                      when 0 => True,
+
+                      when 1 =>
+                        Confirm.Key_Descriptor.Key_Index
+                        = Request.Key_Lookup_ID.Key_ID.Key_Index,
+
+                      when 2 =>
+                        Confirm.Key_Descriptor.Key_Index
+                        = Request.Key_Lookup_ID.Key_ID.Key_Index
+
+                        and then
+                          Confirm.Key_Descriptor.Key_Source_4
+                          = Request.Key_Lookup_ID.Key_ID.Key_Source_4,
+
+                      when 3 =>
+                        Confirm.Key_Descriptor.Key_Index
+                        = Request.Key_Lookup_ID.Key_ID.Key_Index
+
+                        and then
+                          Confirm.Key_Descriptor.Key_Source_8
+                          = Request.Key_Lookup_ID.Key_ID.Key_Source_8),
+
+               when By_Device_Address =>
+                 Confirm.Key_Descriptor.Key_ID_Mode = 0
+                 and then
+                   Confirm.Key_Descriptor.Key_Device_PAN_ID
+                   = Request.Key_Lookup_ID.Key_Device_PAN_ID
+                 and then
+                   Confirm.Key_Descriptor.Key_Device_Addr
+                   = Request.Key_Lookup_ID.Key_Device_Addr)
+
+          else True));
 
    ------------------------
    -- MLME-RESET.request --
@@ -503,19 +676,24 @@ is
        --  transaction is completed.
        Request.Kind = MLME_SET_Req
        and then Request.SET.PIB_Attribute = Sec_Key_ID_Lookup_List
-       and then Request.SET.Key_Descriptor.Key_Item.Key.Contains_Key_Data
+       and then Request.SET.Key_ID_Lookup_List_Op.Operation = Insert
        and then
-         (case Request.SET.Key_Descriptor.Key_Item.Key.AEAD_Algorithm is
-            when AES_128_CCM_Star | AES_128_CCM =>
-              not Is_All_Zeroes
-                    (Request.SET.Key_Descriptor.Key_Item.Key.Key_128),
-            when AES_256_CCM                    =>
-              not Is_All_Zeroes
-                    (Request.SET.Key_Descriptor.Key_Item.Key.Key_256)));
+         (declare
+            Key_Desc : Security_Types.Key_Descriptor renames
+              Request.SET.Key_ID_Lookup_List_Op.Descriptor.Key_Item;
+          begin
+            Key_Desc.Key.Contains_Key_Data
+            and then
+              (case Key_Desc.Key.AEAD_Algorithm is
+                 when AES_128_CCM_Star | AES_128_CCM =>
+                   not Is_All_Zeroes (Key_Desc.Key.Key_128),
+                 when AES_256_CCM                    =>
+                   not Is_All_Zeroes (Key_Desc.Key.Key_256))));
 
-   function Valid_Request
-     (Request : MLME_Request_Type with Unreferenced) return Boolean
-   is (True);
+   function Valid_Request (Request : MLME_Request_Type) return Boolean
+   is (case Request.Kind is
+         when MLME_SET_Req => Is_Valid_SET_Req (Request.SET),
+         when others       => True);
 
    ------------------------
    -- MLME Confirmations --

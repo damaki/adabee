@@ -85,6 +85,8 @@ is
 
    type Byte_Array is array (Positive range <>) of Bits_8;
 
+   Empty_Byte_Array : constant Byte_Array (1 .. 0) := (others => 0);
+
    type Parameterless_Procedure is access procedure;
 
    function Is_All_Zeroes (Buffer : Byte_Array) return Boolean

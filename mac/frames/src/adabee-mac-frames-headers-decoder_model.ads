@@ -943,7 +943,9 @@ is
 
    function Is_Header_IEs_Present (Frame : Byte_Array) return Boolean
    is (Get_IE_Present (Frame) = Present)
-   with Pre => Frame_Control_Valid (Frame);
+   with
+     Pre      => Frame_Control_Valid (Frame),
+     Annotate => (GNATprove, Inline_For_Proof);
 
    function Get_Header_IEs_Offset (Frame : Byte_Array) return Natural
    is (Get_Frame_Control_Length (Frame)

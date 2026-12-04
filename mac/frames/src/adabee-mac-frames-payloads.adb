@@ -97,6 +97,15 @@ is
                X1 => Layout.MAC_Payload_First,
                X2 => Layout.MAC_Payload_First);
 
+            Info_Elements.Payloads.Lemma_Nested_IE_Lists_Valid_Preserved
+              (B1 =>
+                 Frame
+                   (Layout.MAC_Payload_First .. MAC_Payload_Last_Before_MIC),
+               B2 =>
+                 Frame (Layout.MAC_Payload_First .. Layout.Payload_IEs_Last),
+               X1 => Layout.MAC_Payload_First,
+               X2 => Layout.MAC_Payload_First);
+
             Info_Elements.Payloads.Lemmas.Lemma_Reachable_Set_Preserved
               (B1 =>
                  Frame

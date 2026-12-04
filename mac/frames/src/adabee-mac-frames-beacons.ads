@@ -45,6 +45,9 @@ is
        Association_Permit at 0 range 15 .. 15;
      end record;
 
+   Superframe_Specification_Length : constant := 2;
+   --  Length of the Superframe Specification field in bytes
+
    function To_Bytes is new
      Ada.Unchecked_Conversion
        (Source => Superframe_Specification_Field,
@@ -127,6 +130,9 @@ is
        GTS_Starting_Slot at 0 range 16 .. 19;
        GTS_Length        at 0 range 20 .. 23;
      end record;
+
+   GTS_Descriptor_Length : constant := 3;
+   --  Length of a GTS Descriptor field, in bytes
 
    type GTS_Descriptor_Array is
      array (GTS_Descriptor_Count_Field) of GTS_Descriptor_Field;
@@ -334,5 +340,27 @@ is
             + (Pending_Address_Encoded_Length
                  (Short_Addresses, Extended_Addresses)
                - 1))'Initialized;
+
+   --------------------
+   -- Beacon Payload --
+   --------------------
+
+   procedure Get_Legacy_Beacon_Payload_Range
+     (Frame_Payload        : Byte_Array;
+      Beacon_Payload_First : out Positive;
+      Beacon_Payload_Last  : out Natural)
+   with
+     Post =>
+       (if Beacon_Payload_First <= Beacon_Payload_Last
+        then
+          Beacon_Payload_First in Frame_Payload'Range
+          and then Beacon_Payload_Last in Frame_Payload'Range);
+   --  Parses the Frame Payload field of a legacy Beacon frame to determine the
+   --  position of the Beacon Payload sub-field.
+   --
+   --  This procedure is only applicable for legacy Beacon frames, i.e. Beacons
+   --  that use frame version IEEE_802_15_4_2003 or IEEE_802_15_4_2006.
+   --
+   --  Ref. IEEE 802.15.4-2024 Section 7.3.1
 
 end AdaBee.MAC.Frames.Beacons;

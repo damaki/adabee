@@ -4,8 +4,6 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 --
 
-with SPARK.Cut_Operations; use SPARK.Cut_Operations;
-
 with AdaBee.MAC.Frames.Headers.Decoder_Model.Lemmas;
 
 package body AdaBee.MAC.Frames.Layouts
@@ -25,7 +23,9 @@ is
       ---------------------------------------
 
       procedure Lemma_MAC_Header_Layout_Preserved
-        (F1, F2 : Byte_Array; Layout : Frame_Layout) is
+        (F1, F2 : Byte_Array; Layout : Frame_Layout)
+      is
+         pragma Unreferenced (Layout);
       begin
          Headers.Decoder_Model.Lemmas.Lemma_MHR_Valid_Preserved (F1, F2);
          Headers.Decoder_Model.Lemmas.Lemma_Header_IEs_Preserved (F1, F2);
@@ -37,7 +37,9 @@ is
       ----------------------------------------
 
       procedure Lemma_MAC_Payload_Layout_Preserved
-        (F1, F2 : Byte_Array; Layout : Frame_Layout) is
+        (F1, F2 : Byte_Array; Layout : Frame_Layout)
+      is
+         pragma Unreferenced (Layout);
       begin
          Headers.Decoder_Model.Lemmas.Lemma_MHR_Valid_Preserved (F1, F2);
          Headers.Decoder_Model.Lemmas.Lemma_Header_IEs_Preserved (F1, F2);

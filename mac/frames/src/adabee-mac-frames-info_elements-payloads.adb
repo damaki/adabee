@@ -122,6 +122,55 @@ is
       end if;
    end Lemma_Nested_IE_Lists_Invalid;
 
+   -------------------------------------------
+   -- Lemma_Nested_IE_Lists_Valid_Preserved --
+   -------------------------------------------
+
+   procedure Lemma_Nested_IE_Lists_Valid_Preserved
+     (B1, B2 : Byte_Array; X1, X2 : Positive)
+   is
+      Header : Header_Field;
+   begin
+      Payloads.Lemmas.Lemma_Valid_IE_List_Preserved (B1, B2, X1, X2);
+      Payloads.Lemmas.Lemma_IE_Header_Preserved (B1, B2, X1, X2);
+      Payloads.Lemmas.Lemma_IE_Content_Preserved (B1, B2, X1, X2);
+
+      Header := Payloads.Lists.IE_Header (B1, X1);
+
+      if Header.Group_ID = MLME_IE and then Header.Length > 0 then
+         declare
+            C1 : constant Byte_Array :=
+              Payloads.Lists.Formal_Model.IE_Content (B1, X1);
+            C2 : constant Byte_Array :=
+              Payloads.Lists.Formal_Model.IE_Content (B2, X2);
+         begin
+            Nested.Lemmas.Lemma_IE_List_Length_Implies_Terminated
+              (C1, C1'First);
+
+            Nested.Lemmas.Lemma_Valid_IE_List_Preserved
+              (C1, C2, C1'First, C2'First);
+         end;
+      end if;
+
+      if not Payloads.Lists.Is_Last_IE (B1, X1) then
+         Payloads.Lemmas.Lemma_Slice_Equal_Next (B1, B2, X1, X2);
+
+         Lemma_Nested_IE_Lists_Valid_Preserved
+           (B1 => B1,
+            B2 => B2,
+            X1 => Payloads.Lists.Next_IE_Position (B1, X1),
+            X2 => X2 + Payloads.Lists.IE_Length (B1, X1));
+
+         Payloads.Lemmas.Lemma_Reachable_Next (B1, X1);
+         Payloads.Lemmas.Lemma_Reachable_Next (B2, X2);
+
+         pragma Assert_And_Cut (Payload_And_Nested_IE_Lists_Valid (B2, X2));
+      else
+
+         pragma Assert_And_Cut (Payload_And_Nested_IE_Lists_Valid (B2, X2));
+      end if;
+   end Lemma_Nested_IE_Lists_Valid_Preserved;
+
    ------------------------------------------
    -- Validate_Payload_And_Nested_IE_Lists --
    ------------------------------------------

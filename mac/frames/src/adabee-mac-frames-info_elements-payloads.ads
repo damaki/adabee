@@ -95,6 +95,9 @@ is
    -- Nested IE Lists --
    ---------------------
 
+   --  Nested IE lists are stored in the content field of a payload IE whose
+   --  Group ID is equal to MLME_IE.
+
    function Nested_IE_Lists_Valid
      (Buffer : Byte_Array; X : Positive) return Boolean
    is (for all I of Lists.Formal_Model.Reachable_Set (Buffer, X) =>
@@ -106,12 +109,63 @@ is
                Nested.Lists.Formal_Model.Valid_IE_List
                  (Payloads.Lists.Formal_Model.IE_Content (Buffer, I)))))
    with Ghost, Pre => Payloads.Lists.Formal_Model.Valid_IE_List (Buffer, X);
-   --  Returns True if and only if all MLME IEs in the payload IE list that
-   --  have a non-empty content field contain a valid nested IE list.
+   --  Returns True if and only if all MLME IEs in the payload IE list starting
+   --  at position X in Buffer that have a non-empty content field contain a
+   --  valid nested IE list.
 
    function Nested_IE_Lists_Valid (Buffer : Byte_Array) return Boolean
    is (Nested_IE_Lists_Valid (Buffer, Buffer'First))
    with Ghost, Pre => Payloads.Lists.Formal_Model.Valid_IE_List (Buffer);
+   --  Returns True if and only if all MLME IEs in the payload IE list in
+   --  Buffer that have a non-empty content field contain a valid nested IE
+   --  list.
+
+   function Payload_And_Nested_IE_Lists_Valid
+     (Buffer : Byte_Array; X : Positive) return Boolean
+   is (Payloads.Lists.Formal_Model.Valid_IE_List (Buffer, X)
+       and then Nested_IE_Lists_Valid (Buffer, X))
+   with Ghost;
+
+   function Payload_And_Nested_IE_Lists_Valid
+     (Buffer : Byte_Array) return Boolean
+   is (Buffer'Length > 0
+       and then Payload_And_Nested_IE_Lists_Valid (Buffer, Buffer'First))
+   with Ghost, Annotate => (GNATprove, Inline_For_Proof);
+   --  Returns True if Buffer contains a valid payload IE list, and any
+   --  MLME IEs that have a non-empty IE content field contain a valid nested
+   --  IE list.
+
+   function Reachable_Payload_Or_Nested_IE
+     (Buffer : Byte_Array; X : Positive) return Boolean
+   is (Payloads.Lists.Formal_Model.Reachable (Buffer, X)
+       or else
+         (for some P of
+            Payloads.Lists.Formal_Model.Reachable_Set (Buffer) =>
+            Payloads.Lists.IE_Header (Buffer, P).Group_ID = MLME_IE
+            and then Payloads.Lists.IE_Header (Buffer, P).Length > 0
+            and then
+              Nested.Lists.Formal_Model.Reachable
+                (Payloads.Lists.Formal_Model.IE_Content (Buffer, P), X)))
+   with Ghost, Pre => Payload_And_Nested_IE_Lists_Valid (Buffer);
+   --  Returns True if X denotes the position of a reachable payload IE or a
+   --  nested IE within the payload IE list stored in Buffer.
+
+   procedure Lemma_Nested_IE_Lists_Valid_Preserved
+     (B1, B2 : Byte_Array; X1, X2 : Positive)
+   with
+     Ghost,
+     Pre                =>
+       Payload_And_Nested_IE_Lists_Valid (B1, X1)
+       and then X2 in B2'Range
+       and then
+         (if Lists.Formal_Model.Is_Terminated (B1, X1)
+          then B2'Last - X2 >= Lists.Formal_Model.IE_List_Length (B1, X1) - 1
+          else B2'Last - X2 = Lists.Formal_Model.IE_List_Length (B1, X1) - 1)
+       and then
+         B1 (X1 .. X1 + (Lists.Formal_Model.IE_List_Length (B1, X1) - 1))
+         = B2 (X2 .. X2 + (Lists.Formal_Model.IE_List_Length (B1, X1) - 1)),
+     Post               => Nested_IE_Lists_Valid (B2, X2),
+     Subprogram_Variant => (Increases => X1);
 
    procedure Validate_Payload_And_Nested_IE_Lists
      (Buffer  : Byte_Array;

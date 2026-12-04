@@ -36,14 +36,6 @@ is
       Invalid_Key,
       --  The specified key ID does not identify a valid key
 
-      Invalid_ASN,
-      --  The ASN is not valid/available, or an error occurred while accessing
-      --  it.
-
-      Invalid_Frame_Counter,
-      --  The frame counter associated with the key has reached its maximum
-      --  value.
-
       Authentication_Failure
       --  The decryption operation failed due to an incorrect MIC
 
@@ -72,6 +64,15 @@ is
    --  Byte array to hold the AEAD nonce.
    --
    --  Ref. IEEE 802.15.4-2024 Section 9.3.2
+
+   function No_Overlap
+     (First_1 : Positive;
+      Last_1  : Natural;
+      First_2 : Positive;
+      Last_2  : Natural) return Boolean
+   is (if First_1 <= Last_1 and then First_2 <= Last_2
+       then Last_1 < First_2 or else Last_2 < First_1);
+   --  True if ranges First_1 .. Last_1 and First_2 .. Last_2 do not overlap
 
    --------------------------
    -- API State Management --
@@ -148,72 +149,198 @@ is
    --  frames.
 
    procedure Authenticated_Encrypt
-     (Key       : Key_ID;
-      Nonce     : Nonce_Byte_Array;
-      Auth_Data : Byte_Array;
-      Payload   : in out Byte_Array;
-      MIC       : out Byte_Array;
-      Status    : out Status_Code)
+     (Key             : Key_ID;
+      Nonce           : Nonce_Byte_Array;
+      Buffer          : in out Byte_Array;
+      Auth_Data_First : Positive;
+      Auth_Data_Last  : Natural;
+      Plaintext_First : Positive;
+      Plaintext_Last  : Natural;
+      MIC_First       : Positive;
+      MIC_Last        : Natural;
+      Status          : out Status_Code)
    with
-     Global  => (In_Out => Crypto_Engine, Proof_In => Crypto_Engine_Power_State),
+     Relaxed_Initialization => Buffer,
+     Global                 =>
+       (In_Out => Crypto_Engine, Proof_In => Crypto_Engine_Power_State),
      --!format off
-     Depends =>
-       (Payload       => (Crypto_Engine, Key, Nonce, Auth_Data, Payload),
-        MIC           => (Crypto_Engine, Key, Nonce, Auth_Data, Payload),
-        Status        => (Crypto_Engine, Key),
-        Crypto_Engine => (Crypto_Engine, Key, Nonce, Auth_Data, Payload)),
+     Depends                =>
+       ((Buffer, Status)
+        => (Crypto_Engine,
+            Key,
+            Nonce,
+            Buffer,
+            Auth_Data_First,
+            Auth_Data_Last,
+            Plaintext_First,
+            Plaintext_Last,
+            MIC_First,
+            MIC_Last),
+        Crypto_Engine
+        => (Crypto_Engine,
+            Key,
+            Nonce,
+            Buffer,
+            Auth_Data_First,
+            Auth_Data_Last,
+            Plaintext_First,
+            Plaintext_Last)),
      --!format on
-     Pre     =>
+     Pre                    =>
        Crypto_Engine_Enabled
 
-       and then MIC'Length in MIC_Length_Number
+         --  A non-empty Auth_Data or Payload buffer (or both) must be given.
+       and then
+         (Auth_Data_First <= Auth_Data_Last
+          or else Plaintext_First <= Plaintext_Last)
 
-       --  A non-empty Auth_Data or Payload buffer (or both) must be given.
-       and then (Auth_Data'Length > 0 or else Payload'Length > 0);
+       --  Non-empty ranges must be within bounds of Buffer
+       and then
+         (if Auth_Data_First <= Auth_Data_Last
+          then
+            Auth_Data_First in Buffer'Range
+            and then Auth_Data_Last in Buffer'Range)
+       and then
+         (if Plaintext_First <= Plaintext_Last
+          then
+            Plaintext_First in Buffer'Range
+            and then Plaintext_Last in Buffer'Range)
+       and then MIC_First in Buffer'Range
+       and then MIC_Last in Buffer'Range
+
+       and then Buffer (Auth_Data_First .. Auth_Data_Last)'Initialized
+       and then
+         Buffer (Plaintext_First .. Plaintext_Last)'Initialized
+
+       --  The MIC must be a valid length
+       and then (MIC_Last - MIC_First) + 1 in MIC_Length_Number
+
+       --  The auth data, plaintext, and MIC ranges cannot overlap
+       and then
+         No_Overlap
+           (Auth_Data_First, Auth_Data_Last, Plaintext_First, Plaintext_Last)
+       and then
+         No_Overlap (Auth_Data_First, Auth_Data_Last, MIC_First, MIC_Last)
+       and then
+         No_Overlap (Plaintext_First, Plaintext_Last, MIC_First, MIC_Last),
+
+     Post                   =>
+       --  Only the plaintext and MIC ranges of Buffer are modified
+       (for all I in Buffer'Range =>
+          (if I not in Plaintext_First .. Plaintext_Last
+             and then I not in MIC_First .. MIC_Last
+             and then Buffer'Old (I)'Initialized
+           then Buffer (I) = Buffer'Old (I)))
+
+       --  A MIC is written
+       and then Buffer (MIC_First .. MIC_Last)'Initialized;
    --  Perform authenticated encryption on the given Payload.
    --
    --  @param Key Identifies the key to use for the authenticated encryption.
    --
    --  @param Nonce The 13-byte AEAD nonce to use.
    --
-   --  @param Auth_Data An optional array of bytes for data that is
-   --     authenticated, but not encrypted. If there is no authenticated-only
-   --     data, then this buffer may be empty.
+   --  @param Buffer The buffer containing the data to authenticate and encrypt.
    --
-   --  @param Payload On input, this contains the plaintext to be encrypted.
-   --     On output, this contains the encrypted ciphertext.
-   --     This array can be empty when there is no data to be encrypted
-   --     (i.e., when operating in an authenticated-only mode).
+   --  @param Auth_Data_First Index in Buffer of the first byte of the data to
+   --     be authenticated, but not encrypted.
    --
-   --  @param MIC Buffer to where the Message Integrity Code (MIC) is written.
-   --     This must be a 4, 8, or 16-byte buffer.
+   --  @param Auth_Data_Last Index in Buffer of the last byte of the data to
+   --     be authenticated, but not encrypted. Set this to any value less than
+   --     Auth_Data_First when the authenticated data is empty.
+   --
+   --  @param Plaintext_First Index in Buffer of the first byte of the
+   --     plaintext data to be encrypted.
+   --
+   --  @param Plaintext_Last Index in Buffer of the first byte of the
+   --     plaintext data to be encrypted. Set this to any value less than
+   --     Auth_Data_First when the plaintext data is empty.
+   --
+   --  @param MIC_First Index in Buffer of the position to write the MIC.
+   --
+   --  @param MIC_Last Index iin Buffer of the last byte of the MIC.
+   --     The length of the range MIC_First .. MIC_Last must be 4, 8, or 16
+   --     bytes.
    --
    --  @param Status Set to `Success` if the AEAD operation was successfully
    --     completed, or any other value to indicate an error.
 
    procedure Authenticated_Decrypt
-     (Key       : Key_ID;
-      Nonce     : Nonce_Byte_Array;
-      Auth_Data : Byte_Array;
-      Payload   : in out Byte_Array;
-      MIC       : Byte_Array;
-      Status    : out Status_Code)
+     (Key              : Key_ID;
+      Nonce            : Nonce_Byte_Array;
+      Buffer           : in out Byte_Array;
+      Auth_Data_First  : Positive;
+      Auth_Data_Last   : Natural;
+      Ciphertext_First : Positive;
+      Ciphertext_Last  : Natural;
+      MIC_First        : Positive;
+      MIC_Last         : Natural;
+      Status           : out Status_Code)
    with
      Global  =>
        (In_Out => Crypto_Engine, Proof_In => Crypto_Engine_Power_State),
      --!format off
      Depends =>
-       (Payload       => (Crypto_Engine, Key, Nonce, Auth_Data, Payload, MIC),
-        Status        => (Crypto_Engine, Key, Nonce, Auth_Data, Payload, MIC),
-        Crypto_Engine => (Crypto_Engine, Key, Nonce, Auth_Data, Payload, MIC)),
+       ((Buffer, Status)
+        => (Crypto_Engine,
+            Key,
+            Nonce,
+            Buffer,
+            Auth_Data_First,
+            Auth_Data_Last,
+            Ciphertext_First,
+            Ciphertext_Last,
+            MIC_First,
+            MIC_Last),
+        Crypto_Engine
+        => (Crypto_Engine,
+            Key,
+            Nonce,
+            Buffer,
+            Auth_Data_First,
+            Auth_Data_Last,
+            Ciphertext_First,
+            Ciphertext_Last)),
      --!format on
      Pre     =>
        Crypto_Engine_Enabled
 
-       and then MIC'Length in MIC_Length_Number
-
        --  A non-empty Auth_Data or Payload buffer (or both) must be given.
-       and then (Auth_Data'Length > 0 or else Payload'Length > 0);
+       and then
+         (Auth_Data_First <= Auth_Data_Last
+          or else Ciphertext_First <= Ciphertext_Last)
+
+       --  Non-empty ranges must be within bounds of Buffer
+       and then
+         (if Auth_Data_First <= Auth_Data_Last
+          then
+            Auth_Data_First in Buffer'Range
+            and then Auth_Data_Last in Buffer'Range)
+       and then
+         (if Ciphertext_First <= Ciphertext_Last
+          then
+            Ciphertext_First in Buffer'Range
+            and then Ciphertext_Last in Buffer'Range)
+       and then MIC_First in Buffer'Range
+       and then MIC_Last in Buffer'Range
+
+       --  The MIC must be a valid length
+       and then (MIC_Last - MIC_First) + 1 in MIC_Length_Number
+
+       --  The auth data, ciphertext, and MIC ranges cannot overlap
+       and then
+         No_Overlap
+           (Auth_Data_First, Auth_Data_Last, Ciphertext_First, Ciphertext_Last)
+       and then
+         No_Overlap (Auth_Data_First, Auth_Data_Last, MIC_First, MIC_Last)
+       and then
+         No_Overlap (Ciphertext_First, Ciphertext_Last, MIC_First, MIC_Last),
+
+     Post    =>
+       --  Only the ciphertext part of the buffer is modified
+       (for all I in Buffer'Range =>
+          (if I not in Ciphertext_First .. Ciphertext_Last
+           then Buffer (I) = Buffer'Old (I)));
    --  Perform authenticated decryption on the given Payload.
    --
    --  @param Key Identifies the key to use for the authenticated encryption.
@@ -230,8 +357,8 @@ is
    --     This array can be empty when there is no data to be decrypted
    --     (i.e., when operating in an authenticated-only mode).
    --
-   --  @param MIC Buffer containing the Message Integrity Code (MIC) is written.
-   --     This must be a 4, 8, or 16-byte buffer.
+   --  @param MIC Buffer containing the Message Integrity Code (MIC) is
+   --     written. This must be a 4, 8, or 16-byte buffer.
    --
    --  @param Status Set to `Success` if the AEAD operation was successfully
    --     completed, or any other value to indicate an error.

@@ -81,18 +81,43 @@ begin
                --  to the secKeyIdLookupList PIB attribute.
 
                if Request.SET.PIB_Attribute = Sec_Key_ID_Lookup_List
+                 and then Request.SET.Key_ID_Lookup_List_Op.Operation = Insert
                  and then
-                   Request.SET.Key_Descriptor.Key_Item.Key.Contains_Key_Data
+                   Request
+                     .SET
+                     .Key_ID_Lookup_List_Op
+                     .Descriptor
+                     .Key_Item
+                     .Key
+                     .Contains_Key_Data
                then
-                  case Request.SET.Key_Descriptor.Key_Item.Key.AEAD_Algorithm
+                  case Request
+                         .SET
+                         .Key_ID_Lookup_List_Op
+                         .Descriptor
+                         .Key_Item
+                         .Key
+                         .AEAD_Algorithm
                   is
                      when AES_128_CCM_Star | AES_128_CCM =>
                         Sanitize
-                          (Request.SET.Key_Descriptor.Key_Item.Key.Key_128);
+                          (Request
+                             .SET
+                             .Key_ID_Lookup_List_Op
+                             .Descriptor
+                             .Key_Item
+                             .Key
+                             .Key_128);
 
                      when AES_256_CCM                    =>
                         Sanitize
-                          (Request.SET.Key_Descriptor.Key_Item.Key.Key_256);
+                          (Request
+                             .SET
+                             .Key_ID_Lookup_List_Op
+                             .Descriptor
+                             .Key_Item
+                             .Key
+                             .Key_256);
                   end case;
                end if;
             end Sanitize_Transaction;

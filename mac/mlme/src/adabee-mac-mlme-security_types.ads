@@ -26,13 +26,64 @@ with Adabee_Mlme_Config;
 package AdaBee.MAC.MLME.Security_Types
   with SPARK_Mode
 is
-
+   use type AdaBee.MAC.Frames.Headers.Key_ID_Mode_Field;
+   use type AdaBee.MAC.Frames.Headers.Key_Index_Field;
+   use type AdaBee.MAC.Frames.Headers.PAN_ID_Field;
+   use type AdaBee.MAC.Frames.Headers.Variant_Address;
    use all type AdaBee.MAC.Frames.Headers.Address_Mode_Field;
    use all type AdaBee.MAC.Frames.Headers.Frame_Type_Field;
    use all type AdaBee.MAC.Frames.Headers.Security_Level_Field;
    use all type AdaBee.Crypto.Algorithm_Kind;
 
    type Frame_Counter_Number is range 0 .. 2 ** 32 - 1 with Size => 32;
+
+   -----------------------
+   -- Device List Index --
+   -----------------------
+
+   type Sec_Device_List_Index is
+     range 1 .. Adabee_Mlme_Config.Sec_Device_List_Max_Length;
+
+   subtype Sec_Device_List_Extended_Index is
+     AdaBee.MAC.MLME.Security_Types.Sec_Device_List_Index'Base
+       range AdaBee.MAC.MLME.Security_Types.Sec_Device_List_Index'First
+             - 1
+             .. AdaBee.MAC.MLME.Security_Types.Sec_Device_List_Index'Last;
+
+   No_Device : constant Sec_Device_List_Extended_Index :=
+     Sec_Device_List_Extended_Index'First;
+
+   -------------------------
+   -- Key ID Lookup Index --
+   -------------------------
+
+   type Sec_Key_ID_Lookup_List_Index is
+     range 1 .. Adabee_Mlme_Config.Sec_Key_ID_Lookup_List_Max_Length;
+
+   subtype Sec_Key_ID_Lookup_List_Extended_Index is
+     Security_Types.Sec_Key_ID_Lookup_List_Index'Base
+       range Security_Types.Sec_Key_ID_Lookup_List_Index'First
+             - 1
+             .. Security_Types.Sec_Key_ID_Lookup_List_Index'Last;
+
+   No_Key : constant Sec_Key_ID_Lookup_List_Extended_Index :=
+     Sec_Key_ID_Lookup_List_Extended_Index'First;
+
+   -------------------------------
+   -- Security Level List Index --
+   -------------------------------
+
+   type Sec_Security_Level_List_Index is
+     range 1 .. Adabee_Mlme_Config.Sec_Security_Level_List_Max_Length;
+
+   subtype Sec_Security_Level_List_Extended_Index is
+     Security_Types.Sec_Security_Level_List_Index'Base
+       range Security_Types.Sec_Security_Level_List_Index'First
+             - 1
+             .. Security_Types.Sec_Security_Level_List_Index'Last;
+
+   No_Security_Level : constant Sec_Security_Level_List_Extended_Index :=
+     Sec_Security_Level_List_Extended_Index'First;
 
    -----------------------------
    -- secKeyIeUsageDescriptor --
@@ -137,31 +188,30 @@ is
 
    --  Ref. IEEE 802.15.4-2024 Table 9-12
 
-   No_Address : constant AdaBee.MAC.Frames.Headers.Extended_Address_Field := 0;
-
-   type Key_Device_Frame_Counter_Descriptor is record
-      Device_Ext_Address : AdaBee.MAC.Frames.Headers.Extended_Address_Field :=
-        No_Address;
-
-      Device_Frame_Counter : Frame_Counter_Number := 0;
-   end record
-   with Size => 96;
-   --  secKeyDeviceFrameCounterDescriptor
-
-   type Key_Device_Frame_Counter_Descriptor_Count is
-     range 0
-           .. Adabee_Mlme_Config.Sec_Max_Key_Device_Frame_Counter_Descriptors;
-
-   type Key_Device_Frame_Counter_Descriptor_Array is
-     array (Key_Device_Frame_Counter_Descriptor_Count range <>)
-     of Key_Device_Frame_Counter_Descriptor
-   with Pack;
+   --  This implementation does not store secKeyDeviceFrameCounterDescriptor
+   --  objects in the secKeyDescriptor. Instead, the secKeyDeviceFrameCounter
+   --  list in the secKeyDescriptor is a flat array of frame counters, where
+   --  each index corresponds to the device in the secDeviceList at the same
+   --  index.
+   --
+   --  This is done to:
+   --   a) reduce memory consumption (no need to store the device address in
+   --      both the secDeviceList and the secKeyDescriptor);
+   --   b) ensure a 1-1 mapping between each device descriptor and its per-key
+   --      frame counter in the key descriptor, thus prevening any possibility
+   --      a device appearing in one list but not the other;
+   --   c) ensure O(1) lookup of the per-key device frame counter once the
+   --      device descriptor is known, as its index is used to lookup the
+   --      frame counter.
 
    ----------------------
    -- secKeyDescriptor --
    ----------------------
 
    --  Ref. IEEE 802.15.4-2024 Table 9-11
+
+   type Device_Frame_Counter_Array_Array is
+     array (Sec_Device_List_Index range <>) of Frame_Counter_Number;
 
    type Key_Holder
      (AEAD_Algorithm    : AdaBee.Crypto.Algorithm_Kind := AES_128_CCM_Star;
@@ -199,9 +249,13 @@ is
       Key : Key_Holder := (others => <>);
 
       Key_Device_Frame_Counter_List :
-        Key_Device_Frame_Counter_Descriptor_Array
-          (1 .. Key_Device_Frame_Counter_Descriptor_Count'Last) :=
-          [others => <>];
+        Device_Frame_Counter_Array_Array
+          (1 .. Adabee_Mlme_Config.Sec_Device_List_Max_Length) :=
+          [others => 0];
+      --  List of per-device frame counters for this key.
+      --
+      --  Each index in this array maps to the device's index in the
+      --  secDeviceList PIB attribute.
 
       Key_Usage_Descriptor_List :
         Key_Usage_Descriptor_Array (1 .. Key_Usage_Descriptor_Count'Last) :=
@@ -228,7 +282,7 @@ is
    type Key_ID_Lookup_Descriptor
      (Key_ID_Mode : AdaBee.MAC.Frames.Headers.Key_ID_Mode_Field := 0)
    is record
-      Key_Item : Key_Descriptor := (others => <>);
+      Key_Item : aliased Key_Descriptor := (others => <>);
 
       case Key_ID_Mode is
          when 0 =>
@@ -254,6 +308,49 @@ is
    end record;
    --  secKeyIdLookupDescriptor
 
+   function Key_ID_Equal
+     (Left, Right : Security_Types.Key_ID_Lookup_Descriptor) return Boolean
+   is (Left.Key_ID_Mode = Right.Key_ID_Mode
+       and then
+         (case Left.Key_ID_Mode is
+            when 0 =>
+              Left.Key_Device_PAN_ID = Right.Key_Device_PAN_ID
+              and then Left.Key_Device_Addr = Right.Key_Device_Addr,
+
+            when 1 => Left.Key_Index = Right.Key_Index,
+
+            when 2 =>
+              Left.Key_Index = Right.Key_Index
+              and then Left.Key_Source_4 = Right.Key_Source_4,
+
+            when 3 =>
+              Left.Key_Index = Right.Key_Index
+              and then Left.Key_Source_8 = Right.Key_Source_8));
+   --  Compare two key ID lookup descriptors and compare their key IDs for
+   --  equality.
+   --
+   --  For key mode 0, the device PAN ID and device address are also compared.
+
+   function Key_ID_Equal
+     (Left  : Security_Types.Key_ID_Lookup_Descriptor;
+      Right : Frames.Headers.Variant_Key_ID) return Boolean
+   is (Left.Key_ID_Mode = Right.Mode
+       and then
+         (case Left.Key_ID_Mode is
+            when 0 => True,
+
+            when 1 => Left.Key_Index = Right.Key_Index,
+
+            when 2 =>
+              Left.Key_Index = Right.Key_Index
+              and then Left.Key_Source_4 = Right.Key_Source_4,
+
+            when 3 =>
+              Left.Key_Index = Right.Key_Index
+              and then Left.Key_Source_8 = Right.Key_Source_8));
+   --  Compare the key ID information from a Key_ID_Lookup_Descriptor and
+   --  a Variant_Key_ID for equality
+
    -------------------------
    -- secDeviceDescriptor --
    -------------------------
@@ -262,9 +359,13 @@ is
 
    type Device_Descriptor is record
       PAN_ID        : AdaBee.MAC.Frames.Headers.PAN_ID_Field := 0;
-      Short_Address : AdaBee.MAC.Frames.Headers.Short_Address_Field := 0;
-      Ext_Address   : AdaBee.MAC.Frames.Headers.Extended_Address_Field := 0;
-      Exempt        : Boolean := False;
+      Short_Address : AdaBee.MAC.Frames.Headers.Short_Address_Field :=
+        Frames.Headers.Invalid_Short_Address;
+
+      Ext_Address : AdaBee.MAC.Frames.Headers.Extended_Address_Field :=
+        Frames.Headers.Broadcast_Extended_Address;
+
+      Exempt : Boolean := False;
 
       Device_Min_Frame_Counter : Frame_Counter_Number := 0;
    end record

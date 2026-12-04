@@ -8,6 +8,7 @@
 --  main fields in a MAC frame.
 
 with AdaBee.MAC.Frames.Headers.Decoder_Model;
+with AdaBee.MAC.Frames.Info_Elements.Headers;
 with AdaBee.MAC.Frames.Info_Elements.Payloads;
 
 package AdaBee.MAC.Frames.Layouts
@@ -261,6 +262,29 @@ is
       --  Returns True if all fields in Layout correctly denote the positions
       --  of their respective parts of the frame according to the decoder
       --  model's view of the frame.
+
+      function Layout_Header_IEs_Valid
+        (Frame : Byte_Array; Layout : Frame_Layout) return Boolean
+      is (if Has_Header_IEs (Layout)
+          then
+            Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
+              (Frame (Layout.Header_IEs_First .. Layout.Header_IEs_Last)))
+      with
+        Pre =>
+          Headers.Decoder_Model.Is_MHR_Valid (Frame)
+          and then MAC_Header_Layout_Matches_Model (Frame, Layout);
+
+      function Layout_Payload_IEs_Valid
+        (Frame : Byte_Array; Layout : Frame_Layout) return Boolean
+      is (if Has_Payload_IEs (Layout)
+          then
+            Info_Elements.Payloads.Lists.Formal_Model.Valid_IE_List
+              (Frame (Layout.MAC_Payload_First .. Layout.Payload_IEs_Last)))
+      with
+        Pre =>
+          Headers.Decoder_Model.Is_MHR_Valid (Frame)
+          and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
+          and then Payload_IEs_Layout_Matches_Model (Frame, Layout);
 
       procedure Lemma_MAC_Header_Layout_Preserved
         (F1, F2 : Byte_Array; Layout : Frame_Layout)

@@ -6,7 +6,7 @@
 
 procedure AdaBee.MAC.MLME.SAP.MLME_SET
   (Request : MLME_SET_Req_Type; Status : out Status_Code)
-with SPARK_Mode, Always_Terminates => False;
+with SPARK_Mode, Always_Terminates => False, Pre => Is_Valid_SET_Req (Request);
 --  Write a MAC PIB attribute.
 --
 --  This uses the MLME-SET service to send an MLME-SET.request, then waits

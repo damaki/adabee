@@ -192,4 +192,72 @@ is
 
    end Encode_Pending_Address_Field;
 
+   -------------------------------------
+   -- Get_Legacy_Beacon_Payload_Range --
+   -------------------------------------
+
+   procedure Get_Legacy_Beacon_Payload_Range
+     (Frame_Payload        : Byte_Array;
+      Beacon_Payload_First : out Positive;
+      Beacon_Payload_Last  : out Natural)
+   is
+      Min_Frame_Payload_Length : constant := 4;
+      --  Minimum possible length of a Beacon's Frame Payload field to hold
+      --  the superframe spec, GTS info, and pending addresses.
+
+      Pos    : Positive;
+      Offset : Natural;
+
+      GTS_Spec          : GTS_Specification_Field;
+      Pending_Addr_Spec : Pending_Address_Spec_Field;
+
+   begin
+      if Frame_Payload'Length < Min_Frame_Payload_Length then
+         Beacon_Payload_First := 1;
+         Beacon_Payload_Last := 0;
+
+      else
+         --  Superframe Specification is fixed-size (2 bytes)
+         Pos := Frame_Payload'First + Superframe_Specification_Length;
+
+         --  Determine the length of the GTS Info field
+
+         GTS_Spec := From_Bytes (Frame_Payload (Pos));
+
+         Offset :=
+           (if GTS_Spec.GTS_Descriptor_Count = 0
+            then Superframe_Specification_Length + 1
+            else
+              Superframe_Specification_Length
+              + 2 --  GTS Spec + GTS Directions
+              + (Natural (GTS_Spec.GTS_Descriptor_Count)
+                 * GTS_Descriptor_Length));
+
+         --  Determine the length of the Pending Address Field
+
+         if Offset < Frame_Payload'Length then
+            Pos := Frame_Payload'First + Offset;
+            Pending_Addr_Spec := From_Bytes (Frame_Payload (Pos));
+
+            Offset :=
+              Offset
+              + 1
+              + (Natural (Pending_Addr_Spec.Nb_Pending_Short_Addrs) * 2)
+              + (Natural (Pending_Addr_Spec.Nb_Pending_Extended_Addrs) * 8);
+         end if;
+
+         --  The Beacon Payload occupies any remaining space (if any) in the
+         --  Frame Payload.
+
+         if Offset < Frame_Payload'Length then
+            Beacon_Payload_First := Frame_Payload'First + Offset;
+            Beacon_Payload_Last := Frame_Payload'Last;
+         else
+            Beacon_Payload_First := 1;
+            Beacon_Payload_Last := 0;
+         end if;
+
+      end if;
+   end Get_Legacy_Beacon_Payload_Range;
+
 end AdaBee.MAC.Frames.Beacons;

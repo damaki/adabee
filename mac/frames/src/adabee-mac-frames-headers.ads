@@ -498,7 +498,7 @@ is
    --------------------------
    --  Ref. 9.4.4 of IEEE 802.15.4-2024
 
-   type Key_Source_Field is new Byte_Array
+   subtype Key_Source_Field is Byte_Array
    with Dynamic_Predicate => Key_Source_Field'Length in 0 | 4 | 8;
 
    type Key_Index_Field is range 0 .. 255 with Size => 8;

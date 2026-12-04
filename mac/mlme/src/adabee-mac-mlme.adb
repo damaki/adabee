@@ -14,7 +14,8 @@ package body AdaBee.MAC.MLME
   with
     SPARK_Mode,
     Refined_State =>
-      (PIB_Attributes_Data => AdaBee.MAC.MLME.PIB.DB,
+      (PIB_Attributes_Data =>
+         (AdaBee.MAC.MLME.PIB.DB, AdaBee.MAC.MLME.PIB.Sec_DB),
        MAC_Metrics         =>
          (AdaBee.MAC.MLME.Metrics.MAC_Retry_Count,
           AdaBee.MAC.MLME.Metrics.MAC_Multiple_Retry_Count,

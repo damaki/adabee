@@ -339,4 +339,14 @@ is
       Max_ED := ED_Range'First;
    end Get_ED_Scan_Result;
 
+   procedure Read_CRC_Error_Counter (Counter : out Bits_32) is
+   begin
+      Counter := 0;
+   end Read_CRC_Error_Counter;
+
+   procedure Reset_CRC_Error_Counter is
+   begin
+      null;
+   end Reset_CRC_Error_Counter;
+
 end AdaBee.PHY;
