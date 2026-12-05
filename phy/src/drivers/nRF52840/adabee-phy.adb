@@ -457,22 +457,51 @@ is
       ----------------
 
       Event_Flags  : Event_Flags_Array := [others => False];
+      --  Set of flags for events that have occurred.
+
       Event_Filter : Event_Flags_Array := [others => True];
+      --  Set of event flags that are currently enabled
+
       Has_Event    : Boolean := False;
+      --  True when at least one event flag is True in both Event_Flags and
+      --  Event_Filter.
 
       ----------------
       -- Sleep Data --
       ----------------
 
       Sleeping : Boolean := True;
+      --  Barrier condition for Wait_Sleep_Exited.
+      --
+      --  This set to True when the HFCLK has finished starting.
 
       ----------------
       -- Tx/Rx Data --
       ----------------
 
       SFD_Time             : Time_Units.Time := 0.0;
+      --  Captured timestamp of the SFD part of the received packet.
+
       Have_Rx_Packet       : Boolean := False;
+      --  True when a packet has been received that has passed the receive
+      --  filtering.
+
+      SFD_Detected         : Boolean := False;
+      --  True when the SFD part of the frame has been received.
+      --
+      --  This is used to determine whether the radio receiver should be
+      --  disabled immediately when the SFD deadline timer expires. If the SFD
+      --  has been received (and the radio is currently receiving the rest of
+      --  the packet) when the SFD deadline timer expires, then the radio is
+      --  kept active until the rest of the packet is received. Otherwise, if
+      --  no SFD has been received, then the radio is shut down immediately
+      --  when the SFD deadline timer expires.
+
       SFD_Deadline_Reached : Boolean := False;
+      --  True when the timer for the SFD deadline time has expired.
+      --
+      --  This is used to decide whether to re-enable the receiver when a
+      --  packet is received that is rejected by the receive filters.
 
    end Driver;
 
@@ -595,6 +624,7 @@ is
       procedure Clear_Receive_Data is
       begin
          Have_Rx_Packet := False;
+         SFD_Detected := False;
          SFD_Deadline_Reached := False;
          SFD_Time := 0.0;
       end Clear_Receive_Data;
@@ -655,6 +685,8 @@ is
                Set_Event (Operation_Complete);
 
             else
+               SFD_Detected := False;
+
                RADIO_Periph.EVENTS_DISABLED :=
                  (EVENTS_DISABLED => 0, others => <>);
 
@@ -747,7 +779,14 @@ is
             if PHY_API_State = Receiving then
                SFD_Deadline_Reached := True;
 
-               if RADIO_Periph.EVENTS_FRAMESTART.EVENTS_FRAMESTART = 0 then
+               --  The RADIO interrupt handler sets SFD_Detected to True when
+               --  the FRAMESTART event has occurred. But we also check it here
+               --  in case the FRAMESTART event has occurred before the RADIO
+               --  interrupt handler has had a chance to run.
+
+               if not SFD_Detected
+                 and then RADIO_Periph.EVENTS_FRAMESTART.EVENTS_FRAMESTART = 0
+               then
                   --  No SFD detected before the deadline
 
                   RADIO_Periph.TASKS_DISABLE :=
@@ -809,6 +848,8 @@ is
             if PHY_API_State = Receiving then
                PPI_Scheduler.Scheduler.Get_Capture_Timestamp
                  (Channel => PPISCH_CH_Rx_Framestart, Timestamp => SFD_Time);
+
+               SFD_Detected := True;
 
                --  The receive sequence triggers FRAMESTART at the end of the
                --  PHR, so adjust it backwards by one octet to calculate the
