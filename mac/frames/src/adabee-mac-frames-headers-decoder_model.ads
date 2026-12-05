@@ -1109,6 +1109,12 @@ is
    with
      Pre =>
        Security_Control_Valid (Frame) and then Is_Header_IEs_Valid (Frame);
+   --  Returns True if the MAC payload contains a valid IE payload list, if
+   --  the payload IEs are present in the frame.
+   --
+   --  Note that the Frame buffer must contain the unsecured frame data after
+   --  security processing, since payload IEs are part of the encrypted data in
+   --  secured frames.
 
    function Get_Payload_IE_Offset (Frame : Byte_Array) return Natural
    renames Get_MAC_Payload_Offset;
