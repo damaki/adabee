@@ -1004,9 +1004,14 @@ is
 
          --  IE lists requires frame version 0b10.
          --  Ref. IEEE 802.15.4-2024 Section 7.2.2.8
+         --
+         --  Sequence number suppression requires frame version 0b10.
+         --  Ref. IEEE 802.15.4-2024 Section 7.2.2.7
          elsif Frame_Control.Frame_Version
                in IEEE_802_15_4_2003 | IEEE_802_15_4_2006
-           and then Frame_Control.IE_Present /= Not_Present
+           and then
+             (Frame_Control.IE_Present = Present
+              or else Frame_Control.SN_Suppression = Suppressed)
          then
             Result := Unsupported_Field;
 

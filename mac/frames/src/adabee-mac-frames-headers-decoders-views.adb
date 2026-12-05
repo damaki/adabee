@@ -92,11 +92,13 @@ is
                then
                   Result := Unsupported_Field;
 
-               --  IE lists requires frame version 0b10.
-               --  Ref. IEEE 802.15.4-2024 Section 7.2.2.8
+               --  IE lists and seq. num supp. requires frame version 0b10.
+               --  Ref. IEEE 802.15.4-2024 Section 7.2.2.8, 7.2.2.8
                elsif G_FC.Frame_Version
                      in IEEE_802_15_4_2003 | IEEE_802_15_4_2006
-                 and then G_FC.IE_Present /= Not_Present
+                 and then
+                   (G_FC.IE_Present = Present
+                    or else G_FC.SN_Suppression = Suppressed)
                then
                   Result := Unsupported_Field;
 
@@ -172,8 +174,12 @@ is
 
       --  IE lists requires frame version 0b10.
       --  Ref. IEEE 802.15.4-2024 Section 7.2.2.8
+      --
+      --  Sequence number suppression requires frame version 0b10.
+      --  Ref. IEEE 802.15.4-2024 Section 7.2.2.7
       elsif FC.Frame_Version in IEEE_802_15_4_2003 | IEEE_802_15_4_2006
-        and then FC.IE_Present /= Not_Present
+        and then
+          (FC.IE_Present = Present or else FC.SN_Suppression = Suppressed)
       then
          Result := Unsupported_Field;
          return;

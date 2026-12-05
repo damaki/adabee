@@ -260,7 +260,17 @@ is
               and then
                 (if Get_FC (Frame).Frame_Version
                     in IEEE_802_15_4_2003 | IEEE_802_15_4_2006
-                 then Get_FC (Frame).IE_Present = Not_Present)));
+                 then Get_FC (Frame).IE_Present = IE_Present_Field'Val (0))
+
+              --  IEEE 802.15.4-2024 Section 7.2.2.7 states:
+              --  "If the Frame Version field is 0b00 or 0b01, the Sequence
+              --  Number Suppression field shall be zero"
+              and then
+                (if Get_FC (Frame).Frame_Version
+                    in IEEE_802_15_4_2003 | IEEE_802_15_4_2006
+                 then
+                   Get_FC (Frame).SN_Suppression
+                   = Seq_Number_Suppression_Field'Val (0))));
    --  Check if the frame contains a valid frame control field
 
    function Get_Dest_Address_Mode

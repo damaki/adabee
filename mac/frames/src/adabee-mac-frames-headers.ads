@@ -1120,7 +1120,13 @@ is
             --  Ref. IEEE 802.15.4-2024 Section 7.2.2.8
             and then
               (if MHR.Frame_Version in IEEE_802_15_4_2003 | IEEE_802_15_4_2006
-               then MHR.IE_Present = Not_Present),
+               then MHR.IE_Present = Not_Present)
+
+            --  Sequence number suppression requires frame version 0b10
+            --  Ref. IEEE 802.15.4-2024 Section 7.2.2.7
+            and then
+              (if MHR.Frame_Version in IEEE_802_15_4_2003 | IEEE_802_15_4_2006
+               then MHR.Sequence_Number.Suppression = Not_Suppressed),
 
           when Multipurpose        =>
             --  Multipurpose frames do not have a source PAN ID field
@@ -1129,7 +1135,7 @@ is
 
             --  Frame version must be zero for multipurpose frames.
             --  Ref. IEEE 802.15.4-2024 Section 7.3.5.10
-            and then MHR.Frame_Version = Frame_Version_Field'First)
+            and then MHR.Frame_Version = Frame_Version_Field'Val (0))
 
        --  Short (1-byte) frame control format can only be used for
        --  multipurpose frames where the fields that would be stored in the
@@ -1140,13 +1146,17 @@ is
          (if MHR.Long_Frame_Control = Short
           then
             MHR.Frame_Type = Multipurpose
-            and then MHR.Frame_Pending = Not_Pending
-            and then MHR.AR = Not_Required
-            and then MHR.IE_Present = Not_Present
-            and then MHR.Frame_Version = IEEE_802_15_4_2003
-            and then MHR.Sequence_Number.Suppression = Not_Suppressed
+            and then MHR.Frame_Pending = Frame_Pending_Field'Val (0)
+            and then MHR.AR = Ack_Required_Field'Val (0)
+            and then MHR.IE_Present = IE_Present_Field'Val (0)
+            and then MHR.Frame_Version = Frame_Version_Field'Val (0)
+            and then
+              MHR.Sequence_Number.Suppression
+              = Seq_Number_Suppression_Field'Val (0)
             and then not MHR.Destination_PAN_ID.Present
-            and then MHR.Aux_Security_Header.Security_Enabled = Disabled))
+            and then
+              MHR.Aux_Security_Header.Security_Enabled
+              = Security_Enabled_Field'Val (0)))
    with Ghost;
    --  Returns True if and only if a MAC_Header record contains a valid
    --  configuration as defined by IEEE 802.15.4-2024 Section 7.
