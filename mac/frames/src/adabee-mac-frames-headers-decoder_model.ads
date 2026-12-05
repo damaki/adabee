@@ -12,9 +12,12 @@ with AdaBee.MAC.Frames.Info_Elements.Payloads;
 --
 --  @description
 --  This package provides a formal specification for frame structure of MAC
---  headers according to IEEE 802.15.4-2024. This model supports Beacon, Data,
---  Acknowledgement, MAC command, and Multipurpose frame types. Frak and
---  Extended frame types are not supported.
+--  headers according to IEEE 802.15.4-2024. It models the position (offset
+--  relative to the first byte of the MAC frame) and length of all fields in
+--  the MAC frame.
+--
+--  This model supports Beacon, Data, Acknowledgement, MAC command, and
+--  Multipurpose frame types. Frak and Extended frame types are not modelled.
 --
 --  Whereas the Encoder_Model defines the frame layout in terms of the content
 --  of a MAC_Header record, this model defines the frame layout based solely
@@ -942,10 +945,8 @@ is
    --  information elements (IEs) in the MAC header.
    --
    --  When present, the header IEs are located immediately after the
-   --  Auxiliary Security Header.
-   --
-   --  These are based on the formal specification for header IE lists in
-   --  package AdaBee.MAC.Frames.Info_Elements.Headers.Lists.
+   --  Auxiliary Security Header and can occupy any space up to the start of
+   --  the MIC field (or FCS field when the MIC is not present).
 
    function Is_Header_IEs_Present (Frame : Byte_Array) return Boolean
    is (Get_IE_Present (Frame) = Present)
@@ -970,14 +971,17 @@ is
          and then
            Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
              (Frame
-                (Frame'First + Get_Header_IEs_Offset (Frame) .. Frame'Last)))
+                (Frame'First + Get_Header_IEs_Offset (Frame)
+                 .. Frame'Last - (FCS_Length + Get_MIC_Length (Frame)))))
    with Pre => Security_Control_Valid (Frame);
 
    function Get_Header_IEs_Length (Frame : Byte_Array) return Natural
    is (if Is_Header_IEs_Present (Frame)
        then
          Info_Elements.Headers.Lists.Formal_Model.IE_List_Length
-           (Frame (Frame'First + Get_Header_IEs_Offset (Frame) .. Frame'Last))
+           (Frame
+              (Frame'First + Get_Header_IEs_Offset (Frame)
+               .. Frame'Last - (FCS_Length + Get_MIC_Length (Frame))))
        else 0)
    with
      Pre =>
@@ -992,6 +996,7 @@ is
    --
    --  The MAC payload occupies the part of the frame after the MAC header
    --  (specifically after the header IEs) up to the start of the FCS field.
+   --  The MAC payload contains the payload IEs, frame payload, and MIC.
 
    function Is_MAC_Payload_Present (Frame : Byte_Array) return Boolean
    is (Get_Frame_Control_Length (Frame)
@@ -1024,6 +1029,14 @@ is
    is (if Is_MAC_Payload_Present (Frame)
        then (Frame'Length - FCS_Length) - Get_MAC_Payload_Offset (Frame)
        else 0)
+   with
+     Pre =>
+       Security_Control_Valid (Frame) and then Is_Header_IEs_Valid (Frame);
+
+   function Get_MAC_Payload_Length_Excluding_MIC
+     (Frame : Byte_Array) return Natural
+   is (Integer'Max
+         (0, Get_MAC_Payload_Length (Frame) - Get_MIC_Length (Frame)))
    with
      Pre =>
        Security_Control_Valid (Frame) and then Is_Header_IEs_Valid (Frame);
@@ -1084,16 +1097,16 @@ is
    --  list does not end in a termination IE then the payload IE list goes up
    --  to the end of the MAC Payload field.
    --
-   --  Note that if the frame is secured (and therefore contains the MIC
-   --  field), then a non-terminated payload IE list ends at the start of the
-   --  MIC field.
+   --  Note that payload IEs are in the encrypted part of the frame, so its
+   --  contents can only be validated after the frame has been unsecured.
 
    function Is_Payload_IE_Present (Frame : Byte_Array) return Boolean
-   is (Is_MAC_Payload_Present (Frame)
-       and then Is_Header_IEs_Present (Frame)
+   is (Is_Header_IEs_Present (Frame)
        and then
          Info_Elements.Headers.Lists.Formal_Model.Last_IE_Header
-           (Frame (Frame'First + Get_Header_IEs_Offset (Frame) .. Frame'Last),
+           (Frame
+              (Frame'First + Get_Header_IEs_Offset (Frame)
+               .. Frame'Last - (FCS_Length + Get_MIC_Length (Frame))),
             Frame'First + Get_Header_IEs_Offset (Frame))
            .Element_ID
          = Info_Elements.Headers.Header_Termination_1_IE)
@@ -1112,9 +1125,7 @@ is
    --  Returns True if the MAC payload contains a valid IE payload list, if
    --  the payload IEs are present in the frame.
    --
-   --  Note that the Frame buffer must contain the unsecured frame data after
-   --  security processing, since payload IEs are part of the encrypted data in
-   --  secured frames.
+   --  This function is only applicable on frames that have been unsecured.
 
    function Get_Payload_IE_Offset (Frame : Byte_Array) return Natural
    renames Get_MAC_Payload_Offset;
@@ -1131,6 +1142,9 @@ is
        and then Is_Header_IEs_Valid (Frame)
        and then Is_Payload_IE_Valid (Frame),
      Post => Get_Payload_IE_Length'Result <= Get_MAC_Payload_Length (Frame);
+   --  The length, in bytes, of the payload IE list.
+   --
+   --  This function is only applicable on frames that have been unsecured.
 
    --------------------
    --  Frame Payload --
@@ -1254,9 +1268,11 @@ is
    is (Frame_Control_Valid (Frame)
        and then Security_Control_Valid (Frame)
        and then Is_Header_IEs_Valid (Frame)
-       and then Frame'Length >= MHR_Length (Frame));
+       and then
+         Frame'Length
+         >= MHR_Length (Frame) + Get_MIC_Length (Frame) + FCS_Length);
    --  Returns True if all fields in the MAC header (including header IEs)
-   --  are valid.
+   --  are valid, and the MHR does not overlap with the MIC or FCS fields.
 
    --------------------------
    -- MAC Payload Validity --

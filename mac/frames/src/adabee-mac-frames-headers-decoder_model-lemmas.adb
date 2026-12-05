@@ -242,8 +242,11 @@ is
    --------------------------------
 
    procedure Lemma_Header_IEs_Preserved (F1, F2 : Byte_Array) is
-      Offset : Natural;
-      Length : Positive;
+      Offset             : Natural;
+      Length             : Positive;
+      MIC_Length         : Natural;
+      F1_Last_Before_MIC : Natural;
+      F2_Last_Before_MIC : Natural;
    begin
       Lemma_Frame_Control_Preserved (F1, F2);
       Lemma_Security_Control_Preserved (F1, F2);
@@ -251,9 +254,14 @@ is
       if Is_Header_IEs_Present (F1) then
          Offset := Get_Header_IEs_Offset (F1);
 
+         MIC_Length := Get_MIC_Length (F1);
+
+         F1_Last_Before_MIC := F1'Last - (FCS_Length + MIC_Length);
+         F2_Last_Before_MIC := F2'Last - (FCS_Length + MIC_Length);
+
          Length :=
            Info_Elements.Headers.Lists.Formal_Model.IE_List_Length
-             (F1 (F1'First + Offset .. F1'Last));
+             (F1 (F1'First + Offset .. F1_Last_Before_MIC));
 
          Lemma_Slice_Equal
            (F1     => F1 (F1'First .. F1'First + Offset + (Length - 1)),
@@ -262,17 +270,17 @@ is
             Length => Length);
 
          Info_Elements.Headers.Lemmas.Lemma_IE_List_Length_Implies_Terminated
-           (F1 (F1'First + Offset .. F1'Last), F1'First + Offset);
+           (F1 (F1'First + Offset .. F1_Last_Before_MIC), F1'First + Offset);
 
          Info_Elements.Headers.Lemmas.Lemma_Valid_IE_List_Preserved
-           (B1 => F1 (F1'First + Offset .. F1'Last),
-            B2 => F2 (F2'First + Offset .. F2'Last),
+           (B1 => F1 (F1'First + Offset .. F1_Last_Before_MIC),
+            B2 => F2 (F2'First + Offset .. F2_Last_Before_MIC),
             X1 => F1'First + Offset,
             X2 => F2'First + Offset);
 
          Info_Elements.Headers.Lemmas.Lemma_IE_List_Length_Preserved
-           (B1 => F1 (F1'First + Offset .. F1'Last),
-            B2 => F2 (F2'First + Offset .. F2'Last),
+           (B1 => F1 (F1'First + Offset .. F1_Last_Before_MIC),
+            B2 => F2 (F2'First + Offset .. F2_Last_Before_MIC),
             X1 => F1'First + Offset,
             X2 => F2'First + Offset);
 
