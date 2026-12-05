@@ -804,6 +804,8 @@ is
    --  complete.
    --
    --  @param Packet Buffer containing the packet to transmit.
+   --    The PHY calculates the CRC of the packet, which replaces the last 2
+   --    bytes in this packet buffer.
    --  @param Ignore_CCA When True, the current CCA mode is ignored and the
    --    packet is always transmitted without first performing a CCA scan.
 
@@ -835,6 +837,8 @@ is
    --  complete.
    --
    --  @param Packet The PDU to transmit.
+   --    The PHY calculates the CRC of the packet, which replaces the last 2
+   --    bytes in this packet buffer.
    --  @param Tx_Time The time when the radio should begin transmitting the
    --    first symbol of the preamble.
    --  @param Ignore_CCA When True, the current CCA mode is ignored and the
