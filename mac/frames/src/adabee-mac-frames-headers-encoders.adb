@@ -864,16 +864,16 @@ is
             Offset := Offset + 1;
 
          when 2 =>
-            Buffer (Buffer'First + Offset) := Bits_8 (Key_ID.Key_Index);
-            Buffer (Buffer'First + Offset + 1 .. Buffer'First + Offset + 4) :=
+            Buffer (Buffer'First + Offset .. Buffer'First + Offset + 3) :=
               Byte_Array (Key_ID.Key_Source_4);
+            Buffer (Buffer'First + Offset + 4) := Bits_8 (Key_ID.Key_Index);
 
             Offset := Offset + 5;
 
          when 3 =>
-            Buffer (Buffer'First + Offset) := Bits_8 (Key_ID.Key_Index);
-            Buffer (Buffer'First + Offset + 1 .. Buffer'First + Offset + 8) :=
+            Buffer (Buffer'First + Offset .. Buffer'First + Offset + 7) :=
               Byte_Array (Key_ID.Key_Source_8);
+            Buffer (Buffer'First + Offset + 8) := Bits_8 (Key_ID.Key_Index);
 
             Offset := Offset + 9;
       end case;

@@ -212,20 +212,20 @@ is
            Key_ID.Key_Index = Key_Index_Field (Frame (Frame'First + Offset)),
 
          when 2 =>
-           Key_ID.Key_Index = Key_Index_Field (Frame (Frame'First + Offset))
+           Key_ID.Key_Source_4
+           = Key_Source_Field
+               (Frame (Frame'First + Offset .. Frame'First + Offset + 3))
            and then
-             Key_ID.Key_Source_4
-             = Key_Source_Field
-                 (Frame
-                    (Frame'First + Offset + 1 .. Frame'First + Offset + 4)),
+             Key_ID.Key_Index
+             = Key_Index_Field (Frame (Frame'First + Offset + 4)),
 
          when 3 =>
-           Key_ID.Key_Index = Key_Index_Field (Frame (Frame'First + Offset))
+           Key_ID.Key_Source_8
+           = Key_Source_Field
+               (Frame (Frame'First + Offset .. Frame'First + Offset + 7))
            and then
-             Key_ID.Key_Source_8
-             = Key_Source_Field
-                 (Frame
-                    (Frame'First + Offset + 1 .. Frame'First + Offset + 8)))
+             Key_ID.Key_Index
+             = Key_Index_Field (Frame (Frame'First + Offset + 8)))
    with Pre => Offset <= Frame'Length - Key_ID_Length (Key_ID.Mode);
 
    -------------------------

@@ -971,18 +971,18 @@ is
             when 2 =>
               Variant_Key_ID'
                 (Mode         => 2,
-                 Key_Index    => Key_Index_Field (Frame (Ctx.Key_ID_Pos)),
+                 Key_Index    => Key_Index_Field (Frame (Ctx.Key_ID_Pos + 4)),
                  Key_Source_4 =>
                    Key_Source_Field
-                     (Frame (Ctx.Key_ID_Pos + 1 .. Ctx.Key_ID_Pos + 4))),
+                     (Frame (Ctx.Key_ID_Pos .. Ctx.Key_ID_Pos + 3))),
 
             when 3 =>
               Variant_Key_ID'
                 (Mode         => 3,
-                 Key_Index    => Key_Index_Field (Frame (Ctx.Key_ID_Pos)),
+                 Key_Index    => Key_Index_Field (Frame (Ctx.Key_ID_Pos + 8)),
                  Key_Source_8 =>
                    Key_Source_Field
-                     (Frame (Ctx.Key_ID_Pos + 1 .. Ctx.Key_ID_Pos + 8)))));
+                     (Frame (Ctx.Key_ID_Pos .. Ctx.Key_ID_Pos + 7)))));
 
    -----------------------------
    -- Get_Aux_Security_Header --

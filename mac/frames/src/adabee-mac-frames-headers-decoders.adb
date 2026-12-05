@@ -1381,9 +1381,8 @@ is
 
                Key_ID :=
                  (Mode         => 2,
-                  Key_Index    => Key_Index_Field (Buffer (Pos)),
-                  Key_Source_4 =>
-                    Key_Source_Field (Buffer (Pos + 1 .. Pos + 4)));
+                  Key_Index    => Key_Index_Field (Buffer (Pos + 4)),
+                  Key_Source_4 => Key_Source_Field (Buffer (Pos .. Pos + 3)));
 
                Offset := Offset + 5;
                Result := Success;
@@ -1399,9 +1398,8 @@ is
 
                Key_ID :=
                  (Mode         => 3,
-                  Key_Index    => Key_Index_Field (Buffer (Pos)),
-                  Key_Source_8 =>
-                    Key_Source_Field (Buffer (Pos + 1 .. Pos + 8)));
+                  Key_Index    => Key_Index_Field (Buffer (Pos + 8)),
+                  Key_Source_8 => Key_Source_Field (Buffer (Pos .. Pos + 7)));
 
                Offset := Offset + 9;
                Result := Success;

@@ -179,21 +179,21 @@ is
          when 2 =>
            Variant_Key_ID'
              (Mode         => 2,
-              Key_Index    => Key_Index_Field (Frame (Frame'First + Offset)),
               Key_Source_4 =>
                 Key_Source_Field
-                  (Frame
-                     (Frame'First + Offset + 1 .. Frame'First + Offset + 4))),
+                  (Frame (Frame'First + Offset .. Frame'First + Offset + 3)),
+              Key_Index    =>
+                Key_Index_Field (Frame (Frame'First + Offset + 4))),
 
          --  Mode 1 has the 1-byte Key Index and 8-byte Key Source fields
          when 3 =>
            Variant_Key_ID'
              (Mode         => 3,
-              Key_Index    => Key_Index_Field (Frame (Frame'First + Offset)),
               Key_Source_8 =>
                 Key_Source_Field
-                  (Frame
-                     (Frame'First + Offset + 1 .. Frame'First + Offset + 8))))
+                  (Frame (Frame'First + Offset .. Frame'First + Offset + 7)),
+              Key_Index    =>
+                Key_Index_Field (Frame (Frame'First + Offset + 8))))
    with
      Pre  => Offset <= Frame'Length - Key_ID_Length (Mode),
      Post => Get_Key_ID_At'Result.Mode = Mode;
