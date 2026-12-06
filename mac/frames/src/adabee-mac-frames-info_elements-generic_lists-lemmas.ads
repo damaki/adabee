@@ -131,6 +131,13 @@ is
    --  than the buffer space available to it, then it must end in a termination
    --  IE.
 
+   procedure Lemma_Is_Terminated_Next (Buffer : Byte_Array; X : Positive)
+   with
+     Pre  => Valid_IE_List (Buffer, X) and then not Is_Last_IE (Buffer, X),
+     Post =>
+       Is_Terminated (Buffer, Next_IE_Position (Buffer, X))
+       = Is_Terminated (Buffer, X);
+
    -----------------------------
    -- Lemmas for Reachability --
    -----------------------------
@@ -643,7 +650,7 @@ is
    procedure Lemma_Model_Append
      (Buffer : Byte_Array; X : Positive; Length : Positive)
    with
-     Pre  =>
+     Pre                =>
        X in Buffer'Range
        and then Length < (Buffer'Last - X) + 1
        and then Valid_IE (Buffer, X + Length)
@@ -653,18 +660,19 @@ is
          Length = IE_List_Length (Buffer (Buffer'First .. X + (Length - 1)), X)
        and then
          not Is_Terminated (Buffer (Buffer'First .. X + (Length - 1)), X),
-     Post =>
-       (for all I in Model (Buffer, X) =>
-          (if I = V.First
-           then V.Get (Model (Buffer, X), I) = X + Length
-           else
-             V.Get (Model (Buffer, X), I)
-             = V.Get
-                 (Model (Buffer (Buffer'First .. X + (Length - 1)), X),
-                  I - 1)))
+     Post               =>
+       V.Length (Model (Buffer, X))
+       = V.Length (Model (Buffer (Buffer'First .. X + (Length - 1)), X)) + 1
        and then
-         V.Length (Model (Buffer, X))
-         = V.Length (Model (Buffer (Buffer'First .. X + (Length - 1)), X)) + 1;
+         (for all I in Model (Buffer, X) =>
+            (if I = V.First
+             then V.Get (Model (Buffer, X), I) = X + Length
+             else
+               V.Get (Model (Buffer, X), I)
+               = V.Get
+                   (Model (Buffer (Buffer'First .. X + (Length - 1)), X),
+                    I - 1))),
+     Subprogram_Variant => (Increases => X);
    --  If Buffer contains a valid IE list at position X whose length is Length,
    --  the IE list does not end in a termination IE, and there is another valid
    --  IE immediately after the IE list, then appending the IE results in a
@@ -850,8 +858,13 @@ is
           V.Length (M3) = V.Length (M1) + V.Length (M2)
           and then M2 < M3
           and then
-            (for all I in M1 => V.Get (M1, I) = V.Get (M3, I + V.Last (M2)))),
-     Subprogram_Variant => (Increases => X);
+            (for all I in M1 => V.Get (M1, I) = V.Get (M3, I + V.Last (M2)))
+          and then
+            (for all I in M3 =>
+               (if I <= V.Last (M2)
+                then V.Get (M3, I) = V.Get (M2, I)
+                else V.Get (M3, I) = V.Get (M1, I - V.Last (M2))))),
+     Subprogram_Variant => (Increases => Length);
    --  If two IE valid lists are located contiguously in Buffer, then the
    --  model sequence of the concatenated IE list is equal to the concatenation
    --  of the two lists' model sequences.

@@ -214,6 +214,15 @@ package body AdaBee.MAC.Frames.Info_Elements.Generic_Lists.Lemmas is
       Lemma_Reachable_IE_Content_Preserved (B1, B2, X);
    end Lemma_IE_List_Preserved;
 
+   ------------------------------
+   -- Lemma_Is_Terminated_Next --
+   ------------------------------
+
+   procedure Lemma_Is_Terminated_Next (Buffer : Byte_Array; X : Positive) is
+   begin
+      Lemma_Model_Next (Buffer, X);
+   end Lemma_Is_Terminated_Next;
+
    ------------------------------------
    -- Lemma_Last_IE_Header_Preserved --
    ------------------------------------
@@ -256,8 +265,70 @@ package body AdaBee.MAC.Frames.Info_Elements.Generic_Lists.Lemmas is
      (Buffer : Byte_Array; X : Positive; Length : Positive) is
    begin
       Lemma_Valid_IE_List_Append (Buffer, X, Length);
-      Lemma_Model_Concat (Buffer, X, Length);
       Lemma_IE_Count_Append (Buffer, X, Length);
+
+      if Is_Last_IE (Buffer (Buffer'First .. X + (Length - 1)), X) then
+         pragma
+           Assert
+             (declare
+                M : constant V.Sequence :=
+                  Model (Buffer (Buffer'First .. X + (Length - 1)), X);
+              begin
+                (for all I in M =>
+                   V.Get (M, I) = V.Get (Model (Buffer, X), I + 1)));
+
+         pragma
+           Assert_And_Cut
+             (V.Length (Model (Buffer, X))
+              = V.Length (Model (Buffer (Buffer'First .. X + (Length - 1)), X))
+                + 1
+              and then
+                (for all I in Model (Buffer, X) =>
+                   (if I = V.First
+                    then V.Get (Model (Buffer, X), I) = X + Length
+                    else
+                      V.Get (Model (Buffer, X), I)
+                      = V.Get
+                          (Model
+                             (Buffer (Buffer'First .. X + (Length - 1)), X),
+                           I - 1))));
+
+      else
+         Lemma_IE_List_Length_Anti_Isometric
+           (Buffer (Buffer'First .. X + (Length - 1)), X);
+
+         Lemma_Model_Append
+           (Buffer,
+            Next_IE_Position (Buffer, X),
+            Length - IE_Length (Buffer, X));
+
+         Lemma_Model_Next (Buffer, X);
+
+         pragma
+           Assert
+             (declare
+                M : constant V.Sequence :=
+                  Model (Buffer (Buffer'First .. X + (Length - 1)), X);
+              begin
+                (for all I in M =>
+                   V.Get (M, I) = V.Get (Model (Buffer, X), I + 1)));
+
+         pragma
+           Assert_And_Cut
+             (V.Length (Model (Buffer, X))
+              = V.Length (Model (Buffer (Buffer'First .. X + (Length - 1)), X))
+                + 1
+              and then
+                (for all I in Model (Buffer, X) =>
+                   (if I = V.First
+                    then V.Get (Model (Buffer, X), I) = X + Length
+                    else
+                      V.Get (Model (Buffer, X), I)
+                      = V.Get
+                          (Model
+                             (Buffer (Buffer'First .. X + (Length - 1)), X),
+                           I - 1))));
+      end if;
    end Lemma_Model_Append;
 
    ------------------------
@@ -267,60 +338,65 @@ package body AdaBee.MAC.Frames.Info_Elements.Generic_Lists.Lemmas is
    procedure Lemma_Model_Concat
      (Buffer : Byte_Array; X : Positive; Length : Positive)
    is
-      B1 : Byte_Array renames Buffer (Buffer'First .. X + (Length - 1));
-   begin
-      Lemma_Valid_IE_List_Concat (Buffer, X, Length);
-      Lemma_Reachable_Set_Concat (Buffer, X, Length);
-      Lemma_IE_Count_Concat (Buffer, X, Length);
-      Lemma_IE_List_Length_Anti_Isometric (Buffer, X + Length);
-      Lemma_Model_Monotonic (Buffer, X);
+      M1 : constant V.Sequence :=
+        Model (Buffer (Buffer'First .. X + (Length - 1)), X);
 
-      if Is_Last_IE (B1, X) then
-         pragma Assert (Model (B1, X) = [X]);
+      M2 : constant V.Sequence := Model (Buffer, X + Length);
+
+      B2 : constant Byte_Array :=
+        Buffer
+          (Buffer'First .. X + Length + (IE_Length (Buffer, X + Length) - 1));
+   begin
+      if Is_Last_IE (Buffer, X + Length) then
+         Lemma_IE_List_Length_Anti_Isometric (Buffer, X + Length);
+         Lemma_Model_Append (Buffer, X, Length);
+         Lemma_Valid_IE_List_Append (Buffer, X, Length);
 
          pragma
            Assert_And_Cut
              (declare
-                M1 : constant V.Sequence :=
-                  Model (Buffer (Buffer'First .. X + (Length - 1)), X);
-                M2 : constant V.Sequence := Model (Buffer, X + Length);
                 M3 : constant V.Sequence := Model (Buffer, X);
               begin
-                V.Length (M3) = V.Length (M1) + V.Length (M2)
+                Valid_IE_List (Buffer, X)
+                and then V.Length (M3) = V.Length (M1) + V.Length (M2)
                 and then M2 < M3
                 and then
                   (for all I in M1 =>
-                     V.Get (M1, I) = V.Get (M3, I + V.Last (M2))));
+                     V.Get (M1, I) = V.Get (M3, I + V.Last (M2)))
+                and then
+                  (for all I in M3 =>
+                     (if I <= V.Last (M2)
+                      then V.Get (M3, I) = V.Get (M2, I)
+                      else V.Get (M3, I) = V.Get (M1, I - V.Last (M2)))));
+
       else
-         pragma Assert (IE_Length (Buffer, X) = IE_Length (B1, X));
-
-         pragma
-           Assert
-             (IE_List_Length (B1, X + IE_Length (Buffer, X))
-              = IE_List_Length (B1, X) - IE_Length (Buffer, X));
-
-         Lemma_Model_Next (Buffer, X);
+         Lemma_Model_Append (B2, X, Length);
+         Lemma_Valid_IE_List_Append (B2, X, Length);
+         Lemma_Last_IE_Position_Append (B2, X, Length);
+         Lemma_IE_List_Length_Anti_Isometric (B2, X);
 
          Lemma_Model_Concat
-           (Buffer,
-            Next_IE_Position (Buffer, X),
-            Length - IE_Length (Buffer, X));
+           (Buffer, X, Length + IE_Length (Buffer, X + Length));
 
-         Lemma_Model_Next (B1, X);
+         Lemma_Valid_IE_List_Concat (Buffer, X, Length);
+         Lemma_Model_Next (Buffer, X + Length);
 
          pragma
            Assert_And_Cut
              (declare
-                M1 : constant V.Sequence :=
-                  Model (Buffer (Buffer'First .. X + (Length - 1)), X);
-                M2 : constant V.Sequence := Model (Buffer, X + Length);
                 M3 : constant V.Sequence := Model (Buffer, X);
               begin
-                V.Length (M3) = V.Length (M1) + V.Length (M2)
+                Valid_IE_List (Buffer, X)
+                and then V.Length (M3) = V.Length (M1) + V.Length (M2)
                 and then M2 < M3
                 and then
                   (for all I in M1 =>
-                     V.Get (M1, I) = V.Get (M3, I + V.Last (M2))));
+                     V.Get (M1, I) = V.Get (M3, I + V.Last (M2)))
+                and then
+                  (for all I in M3 =>
+                     (if I <= V.Last (M2)
+                      then V.Get (M3, I) = V.Get (M2, I)
+                      else V.Get (M3, I) = V.Get (M1, I - V.Last (M2)))));
       end if;
 
    end Lemma_Model_Concat;
@@ -354,10 +430,14 @@ package body AdaBee.MAC.Frames.Info_Elements.Generic_Lists.Lemmas is
       Lemma_Valid_IE_List_Preserved (B1, B2, X, X);
       Lemma_IE_Header_Preserved (B1, B2, X, X);
 
-      if not Is_Last_IE (B1, X) then
+      if Is_Last_IE (B1, X) then
+         pragma Assert_And_Cut (Model (B1, X) = Model (B2, X));
+      else
          Lemma_Model_Preserved (B1, B2, Next_IE_Position (B1, X));
          Lemma_Model_Next (B1, X);
          Lemma_Model_Next (B2, X);
+
+         pragma Assert_And_Cut (Model (B1, X) = Model (B2, X));
       end if;
    end Lemma_Model_Preserved;
 

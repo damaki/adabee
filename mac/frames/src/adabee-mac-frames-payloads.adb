@@ -55,19 +55,19 @@ is
             Result  => Status,
             Last_IE => Unused);
 
-         pragma
-           Assert
-             (Layout.MAC_Payload_First
-              = Frame'First
-                + Headers.Decoder_Model.Get_Payload_IE_Offset (Frame));
-
-         pragma
-           Assert
-             ((MAC_Payload_Last_Before_MIC - Layout.MAC_Payload_First) + 1
-              = Headers.Decoder_Model.Get_MAC_Payload_Length (Frame)
-                - Headers.Decoder_Model.Get_MIC_Length (Frame));
-
          if Status = Success then
+
+            pragma
+              Assert
+                (Layout.MAC_Payload_First
+                 = Frame'First
+                   + Headers.Decoder_Model.Get_Payload_IE_Offset (Frame));
+
+            pragma
+              Assert
+                ((MAC_Payload_Last_Before_MIC - Layout.MAC_Payload_First) + 1
+                 = Headers.Decoder_Model.Get_MAC_Payload_Length (Frame)
+                   - Headers.Decoder_Model.Get_MIC_Length (Frame));
 
             --  Calculate the position of the last byte of the payload IE list
 

@@ -83,11 +83,12 @@ is
 
    package Lists is new
      AdaBee.MAC.Frames.Info_Elements.Generic_Lists
-       (Header_Field      => Header_Field,
-        Length_Type       => Length_Field,
-        From_Bytes        => From_Bytes,
-        Content_Length    => Content_Length,
-        Is_Termination_IE => Is_Termination_IE);
+       (Header_Field       => Header_Field,
+        Length_Type        => Length_Field,
+        From_Bytes         => From_Bytes,
+        Content_Length     => Content_Length,
+        Is_Termination_IE  => Is_Termination_IE,
+        Is_Valid_IE_Header => Is_Valid_IE_Header);
 
    package Lemmas is new Lists.Lemmas;
 
@@ -139,8 +140,7 @@ is
      (Buffer : Byte_Array; X : Positive) return Boolean
    is (Payloads.Lists.Formal_Model.Reachable (Buffer, X)
        or else
-         (for some P of
-            Payloads.Lists.Formal_Model.Reachable_Set (Buffer) =>
+         (for some P of Payloads.Lists.Formal_Model.Reachable_Set (Buffer) =>
             Payloads.Lists.IE_Header (Buffer, P).Group_ID = MLME_IE
             and then Payloads.Lists.IE_Header (Buffer, P).Length > 0
             and then

@@ -272,13 +272,18 @@ is
      (Header : Header_Field with Unreferenced) return Boolean
    is (False);
 
+   function Is_Valid_IE_Header
+     (Header : Header_Field with Unreferenced) return Boolean
+   is (True);
+
    package Lists is new
      AdaBee.MAC.Frames.Info_Elements.Generic_Lists
-       (Header_Field      => Header_Field,
-        Length_Type       => Long_Length_Field,
-        From_Bytes        => From_Bytes,
-        Content_Length    => Content_Length,
-        Is_Termination_IE => Is_Termination_IE);
+       (Header_Field       => Header_Field,
+        Length_Type        => Long_Length_Field,
+        From_Bytes         => From_Bytes,
+        Content_Length     => Content_Length,
+        Is_Termination_IE  => Is_Termination_IE,
+        Is_Valid_IE_Header => Is_Valid_IE_Header);
 
    package Lemmas is new Lists.Lemmas;
 

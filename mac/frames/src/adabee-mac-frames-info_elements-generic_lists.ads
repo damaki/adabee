@@ -24,6 +24,10 @@ generic
    with function Is_Termination_IE (Header : Header_Field) return Boolean;
    --  Returns True if the IE is a termination IE, or False otherwise.
 
+   with function Is_Valid_IE_Header (Header : Header_Field) return Boolean;
+   --  Returns True if an IE header contains valid values, or False if it
+   --  contains invalid values.
+
 package AdaBee.MAC.Frames.Info_Elements.Generic_Lists
 is
 
@@ -54,6 +58,7 @@ is
 
    function Valid_IE (Buffer : Byte_Array; Pos : Positive) return Boolean
    is (Pos < Buffer'Last
+       and then Is_Valid_IE_Header (IE_Header (Buffer, Pos))
        and then IE_Length (Buffer, Pos) <= (Buffer'Last - Pos) + 1)
    with Pre => Pos in Buffer'Range;
    --  Check whether an information element at position Pos fits within the
