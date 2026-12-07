@@ -255,6 +255,9 @@ is
       Frame_Old : constant Byte_Array := Frame
       with Ghost;
 
+      Index_Before_MIC : Positive
+      with Ghost;
+
       A_Data_First : Positive;
       A_Data_Last  : Natural;
 
@@ -319,23 +322,33 @@ is
       end if;
 
       if MHR.IE_Present = Present then
+         Index_Before_MIC :=
+           Frame_Old'Last
+           - (Frames.FCS_Length
+              + Frames.Headers.Decoder_Model.Get_MIC_Length (Frame_Old));
+
+         pragma
+           Assert
+             (Frames.Headers.Decoder_Model.Get_MIC_Length (Frame)
+              = Frames.Headers.Decoder_Model.Get_MIC_Length (Frame_Old));
+
          Frames
            .Info_Elements
            .Headers
            .Lemmas
            .Lemma_IE_List_Length_Implies_Terminated
-              (Frame_Old (Layout.Header_IEs_First .. Frame_Old'Last),
+              (Frame_Old (Layout.Header_IEs_First .. Index_Before_MIC),
                Layout.Header_IEs_First);
 
          Frames.Info_Elements.Headers.Lemmas.Lemma_Valid_IE_List_Preserved
-           (B1 => Frame_Old (Layout.Header_IEs_First .. Frame_Old'Last),
+           (B1 => Frame_Old (Layout.Header_IEs_First .. Index_Before_MIC),
             B2 => Frame (Layout.Header_IEs_First .. Layout.Header_IEs_Last),
             X1 => Layout.Header_IEs_First,
             X2 => Layout.Header_IEs_First);
 
          Frames.Info_Elements.Headers.Lemmas.Lemma_Last_IE_Header_Preserved
-           (B1 => Frame_Old (Layout.Header_IEs_First .. Frame_Old'Last),
-            B2 => Frame (Layout.Header_IEs_First .. Frame'Last),
+           (B1 => Frame_Old (Layout.Header_IEs_First .. Index_Before_MIC),
+            B2 => Frame (Layout.Header_IEs_First .. Index_Before_MIC),
             X1 => Layout.Header_IEs_First,
             X2 => Layout.Header_IEs_First);
       end if;
