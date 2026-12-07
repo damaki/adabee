@@ -192,6 +192,92 @@ is
 
    end Encode_Pending_Address_Field;
 
+   ----------------------------------
+   -- Decode_Pending_Address_Field --
+   ----------------------------------
+
+   procedure Decode_Pending_Address_Field
+     (Buffer             : Byte_Array;
+      Length             : out Natural;
+      Status             : out Status_Code;
+      Spec               : out Pending_Address_Spec_Field;
+      Short_Addresses    : out Pending_Short_Address_List;
+      Extended_Addresses : out Pending_Extended_Address_List)
+   is
+      Offset : Natural;
+   begin
+      if Buffer'Length = 0 then
+         Status := Malformed_Frame;
+         Length := 0;
+         return;
+      end if;
+
+      Spec := From_Bytes (Buffer (Buffer'First));
+
+      Length :=
+        Pending_Address_Encoded_Length
+          (Spec.Nb_Pending_Short_Addrs, Spec.Nb_Pending_Extended_Addrs);
+
+      if Buffer'Length < Length then
+         Status := Malformed_Frame;
+
+      else
+         Status := Success;
+         Offset := 1;
+
+         --  Decode short addresses
+
+         for I in 1 .. Spec.Nb_Pending_Short_Addrs loop
+            pragma Loop_Invariant (Offset = 1 + (Natural (I) - 1) * 2);
+            pragma
+              Loop_Invariant
+                (for all J in 1 .. I - 1 => Short_Addresses (J)'Initialized);
+
+            Short_Addresses (I) :=
+              Headers.From_Bytes
+                (Buffer (Buffer'First + Offset .. Buffer'First + Offset + 1));
+
+            Offset := Offset + 2;
+         end loop;
+
+         --  Decode extended addresses
+
+         for I in 1 .. Spec.Nb_Pending_Extended_Addrs loop
+            pragma
+              Loop_Invariant
+                (Offset
+                 = 1 + (Natural (Spec.Nb_Pending_Short_Addrs) * 2)
+                   + (Natural (I) - 1) * 8);
+            pragma
+              Loop_Invariant
+                (for all J in 1 .. I - 1 =>
+                   Extended_Addresses (J)'Initialized);
+
+            Extended_Addresses (I) :=
+              Headers.From_Bytes
+                (Buffer (Buffer'First + Offset .. Buffer'First + Offset + 7));
+
+            Offset := Offset + 8;
+         end loop;
+
+         --  Ensure that pending address arrays are completely initialized
+
+         if Spec.Nb_Pending_Short_Addrs < Pending_Address_Count'Last then
+            Short_Addresses
+              (Spec.Nb_Pending_Short_Addrs + 1 .. Short_Addresses'Last) :=
+              [others => Headers.Invalid_Short_Address];
+         end if;
+
+         if Spec.Nb_Pending_Extended_Addrs < Pending_Address_Count'Last then
+            Extended_Addresses
+              (Spec.Nb_Pending_Extended_Addrs
+               + 1
+               .. Extended_Addresses'Last) :=
+              [others => 0];
+         end if;
+      end if;
+   end Decode_Pending_Address_Field;
+
    -------------------------------------
    -- Get_Legacy_Beacon_Payload_Range --
    -------------------------------------

@@ -251,10 +251,10 @@ is
    type Pending_Address_Count is range 0 .. 7 with Size => 3;
 
    type Pending_Address_Spec_Field is record
-      Nb_Pending_Short_Addrs    : Pending_Address_Count;
-      Reserved_1                : Bit;
-      Nb_Pending_Extended_Addrs : Pending_Address_Count;
-      Reserved_2                : Bit;
+      Nb_Pending_Short_Addrs    : Pending_Address_Count := 0;
+      Reserved_1                : Bit := 0;
+      Nb_Pending_Extended_Addrs : Pending_Address_Count := 0;
+      Reserved_2                : Bit := 0;
    end record
    with
      Size                 => 8,
@@ -292,9 +292,11 @@ is
    --  ensuring that the Beacon frame contains at most seven addresses.
 
    function Pending_Address_Encoded_Length
-     (Short_Addresses    : Pending_Short_Address_List;
-      Extended_Addresses : Pending_Extended_Address_List) return Positive
-   is (1 + (Short_Addresses'Length * 2) + (Extended_Addresses'Length * 8));
+     (Num_Short_Addresses    : Pending_Address_Count;
+      Num_Extended_Addresses : Pending_Address_Count) return Positive
+   is (1
+       + (Natural (Num_Short_Addresses) * 2)
+       + (Natural (Num_Extended_Addresses) * 8));
    --  Calculate the length (in bytes) of a pending address field given an
    --  address list.
 
@@ -317,7 +319,8 @@ is
      Relaxed_Initialization => Buffer,
      Pre                    =>
        Buffer'Length
-       >= Pending_Address_Encoded_Length (Short_Addresses, Extended_Addresses)
+       >= Pending_Address_Encoded_Length
+            (Short_Addresses'Length, Extended_Addresses'Length)
 
        and then (if Short_Addresses'Length > 0 then Short_Addresses'First = 1)
        and then
@@ -338,8 +341,34 @@ is
           ..
             Buffer'First
             + (Pending_Address_Encoded_Length
-                 (Short_Addresses, Extended_Addresses)
+                 (Short_Addresses'Length, Extended_Addresses'Length)
                - 1))'Initialized;
+
+   procedure Decode_Pending_Address_Field
+     (Buffer             : Byte_Array;
+      Length             : out Natural;
+      Status             : out Status_Code;
+      Spec               : out Pending_Address_Spec_Field;
+      Short_Addresses    : out Pending_Short_Address_List;
+      Extended_Addresses : out Pending_Extended_Address_List)
+   with
+     Relaxed_Initialization => (Spec, Short_Addresses, Extended_Addresses),
+     Global                 => null,
+     Pre                    =>
+       Short_Addresses'First = Pending_Address_Index'First
+       and then Short_Addresses'Last = Pending_Address_Index'Last
+       and then Extended_Addresses'First = Pending_Address_Index'First
+       and then Extended_Addresses'Last = Pending_Address_Index'Last,
+     Post                   =>
+       (if Status = Success
+        then
+          Spec'Initialized
+          and then Short_Addresses'Initialized
+          and then Extended_Addresses'Initialized
+          and then
+            Length
+            = Pending_Address_Encoded_Length
+                (Spec.Nb_Pending_Short_Addrs, Spec.Nb_Pending_Extended_Addrs));
 
    --------------------
    -- Beacon Payload --
