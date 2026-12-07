@@ -49,10 +49,10 @@ adabee_phy = { path="../../phy" }
 
 [configuration.variables]
 
-# Configures the maximum number of PAN ID descriptors stored in an
+# Configures the maximum number of PAN descriptors that can be stored in a
 # MLME-SCAN.confirm primitive. Higher values result in higher RAM usage, but
-# allows more PANs to be returned from a scan.
-MLME_SCAN_Cfm_Max_PAN_Descriptors = { type = "Integer", first = 1, default = 8 }
+# allows more beacons to be returned from a scan when macAutoRequest = TRUE
+MLME_SCAN_Cfm_Max_PAN_Descriptors = { type = "Integer", first = 0, default = 0 }
 
 # Configures the maximum number of concurrent transactions in the MLME-SAP.
 # Higher values result in higher RAM usage.

@@ -167,8 +167,7 @@ is
      Natural range 0 .. Adabee_Mlme_Config.MLME_SCAN_Cfm_Max_PAN_Descriptors;
 
    type MLME_SCAN_Cfm_PAN_Descriptors is
-     array (Positive range 1 .. MLME_SCAN_Cfm_PAN_Descriptors_Length'Last)
-     of PAN_Descriptor_Type;
+     array (Positive range <>) of PAN_Descriptor_Type;
 
    type MLME_SCAN_Cfm_Type (Scan_Type : Scan_Type_Kind := ED) is record
       Status : Status_Code := Transaction_Expired;
@@ -184,8 +183,10 @@ is
             case Scan_Type is
 
                when Active | Passive | Enhanced_Active =>
-                  PAN_Descriptor_List : MLME_SCAN_Cfm_PAN_Descriptors :=
-                    [others => <>];
+                  PAN_Descriptor_List :
+                    MLME_SCAN_Cfm_PAN_Descriptors
+                      (1 .. MLME_SCAN_Cfm_PAN_Descriptors_Length'Last) :=
+                      [others => <>];
 
                   Nb_PAN_Descriptors : MLME_SCAN_Cfm_PAN_Descriptors_Length :=
                     0;
