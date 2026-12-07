@@ -9,6 +9,8 @@ with AdaBee.Crypto;
 
 with AdaBee.MAC.Frames.Headers;
 with AdaBee.MAC.Frames.Beacons;
+with AdaBee.MAC.Frames.Info_Elements.Headers;
+with AdaBee.MAC.Frames.Info_Elements.Payloads;
 with AdaBee.MAC.MLME.Security_Types;
 with AdaBee.MAC.MLME.Task_Control;
 
@@ -55,6 +57,12 @@ is
 
    --  Ref. IEEE 802.15.4-2024 Table 8-3
 
+   type Beacon_Type_Kind is (Beacon, Enhanced_Beacon);
+
+   Max_Beacon_Payload_Size : constant :=
+     AdaBee.PHY_Constants.Max_PHY_Packet_Size
+     - (AdaBee.MAC.Frames.Min_MHR_Length + AdaBee.MAC.Frames.FCS_Length);
+
    type PAN_Descriptor_Type is record
       Coord_PAN_ID    : MAC.Frames.Headers.PAN_ID_Field := 0;
       Coord_Address   : MAC.Frames.Headers.Variant_Address := (others => <>);
@@ -69,12 +77,62 @@ is
          PAN_Coordinator    => False,
          Association_Permit => False);
       Timestamp       : PHY_Constants.Symbol_Count := 0;
+      Beacon_Type     : Beacon_Type_Kind := Beacon_Type_Kind'First;
       GTS_Permit      : Boolean := False;
+
+      Payload : Byte_Array (1 .. Max_Beacon_Payload_Size) := [others => 0];
+      --  Stores the HeaderIeList, PayloadIeList, and BeaconPayload fields
+
+      Header_IEs_First : Bits_8 := 0;
+      Header_IEs_Last  : Bits_8 := 0;
+
+      Payload_IEs_First : Bits_8 := 0;
+      Payload_IEs_Last  : Bits_8 := 0;
+
+      Beacon_Payload_First : Bits_8 := 0;
+      Beacon_Payload_Last  : Bits_8 := 0;
 
       --  Extra info, not defined in IEEE 802.15.4-2024
       RSSI          : PHY.RF_Power_dBm := 0;
       Abs_Timestamp : Time_Units.Time := 0.0;
    end record;
+
+   function Is_Valid_PAN_Descriptor (Desc : PAN_Descriptor_Type) return Boolean
+   is (
+       --  If header IEs are present, then the slice of Payload in the range
+       --  Header_IEs_First .. Header_IEs_Last contains a valid header IE list.
+       (if Desc.Header_IEs_First <= Desc.Header_IEs_Last
+        then
+          Natural (Desc.Header_IEs_First) in Desc.Payload'Range
+          and then Natural (Desc.Header_IEs_Last) in Desc.Payload'Range
+          and then
+            Frames.Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
+              (Desc.Payload
+                 (Natural (Desc.Header_IEs_First)
+                  .. Natural (Desc.Header_IEs_Last))))
+
+       --  If payload IEs are present, then the slice of Payload in the range
+       --  Payload_IEs_First .. Payload_IEs_Last contains a valid payload IE
+       --  list.
+       and then
+         (if Desc.Payload_IEs_First <= Desc.Payload_IEs_Last
+          then
+            Natural (Desc.Payload_IEs_First) in Desc.Payload'Range
+            and then Natural (Desc.Payload_IEs_Last) in Desc.Payload'Range
+            and then
+              Frames.Info_Elements.Payloads.Payload_And_Nested_IE_Lists_Valid
+                (Desc.Payload
+                   (Natural (Desc.Payload_IEs_First)
+                    .. Natural (Desc.Payload_IEs_Last))))
+
+       --  Beacon_Payload_First .. Beacon_Payload_Last is a valid slice of
+       --  the Payload buffer.
+       and then
+         (if Desc.Beacon_Payload_First <= Desc.Beacon_Payload_Last
+          then
+            Natural (Desc.Beacon_Payload_First) in Desc.Payload'Range
+            and then Natural (Desc.Beacon_Payload_Last) in Desc.Payload'Range))
+   with Ghost;
 
    -----------------------
    -- MLME-SCAN.request --
