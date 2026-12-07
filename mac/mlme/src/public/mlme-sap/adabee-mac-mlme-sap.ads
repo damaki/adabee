@@ -20,7 +20,7 @@ with Adabee_Mlme_Config;
 private with System;
 
 --  This package is the root package for the Service Access Point (SAP) for the
---  MLME (MLME-SAP)
+--  MLME (MLME-SAP).
 --
 --  The various MLME service primitive types are defined in this package.
 --
@@ -64,10 +64,19 @@ is
      - (AdaBee.MAC.Frames.Min_MHR_Length + AdaBee.MAC.Frames.FCS_Length);
 
    type PAN_Descriptor_Type is record
-      Coord_PAN_ID    : MAC.Frames.Headers.PAN_ID_Field := 0;
-      Coord_Address   : MAC.Frames.Headers.Variant_Address := (others => <>);
-      Channel_Number  : PHY.RF_Channel_Number := 0;
-      Link_Quality    : PHY.LQI_Number := 0;
+      Coord_PAN_ID : MAC.Frames.Headers.PAN_ID_Field := 0;
+      --  The PAN ID of the coordinator as specified in the received beacon
+      --  frame.
+
+      Coord_Address : MAC.Frames.Headers.Variant_Address := (others => <>);
+      --  The address of the coordinator as specified in the beacon frame.
+
+      Channel_Number : PHY.RF_Channel_Number := 0;
+      --  The RF channel number on which the beacon was received.
+
+      Link_Quality : PHY.LQI_Number := 0;
+      --  The LQI at which the network beacon was received.
+
       Superframe_Spec : MAC.Frames.Beacons.Superframe_Specification_Field :=
         (Beacon_Order       => 0,
          Superframe_Order   => 0,
@@ -76,25 +85,50 @@ is
          Reserved           => 0,
          PAN_Coordinator    => False,
          Association_Permit => False);
-      Timestamp       : PHY_Constants.Symbol_Count := 0;
-      Beacon_Type     : Beacon_Type_Kind := Beacon_Type_Kind'First;
-      GTS_Permit      : Boolean := False;
+      --  The superframe specification as specified in the received beacon
+      --  frame.
+
+      Timestamp : Time_Units.Time := 0.0;
+      --  The absolute time at which the beacon frame was received.
+
+      Beacon_Type : Beacon_Type_Kind := Beacon_Type_Kind'First;
+      --  Indicates whether a beacon or enhanced beacon was received.
+
+      GTS_Permit : Boolean := False;
+      --  True if the beacon is from the PAN coordinator that is accepting
+      --  GTS requests.
 
       Payload : Byte_Array (1 .. Max_Beacon_Payload_Size) := [others => 0];
-      --  Stores the HeaderIeList, PayloadIeList, and BeaconPayload fields
+      --  Stores the variable-length HeaderIeList, PayloadIeList, and
+      --  BeaconPayload fields
 
       Header_IEs_First : Bits_8 := 0;
-      Header_IEs_Last  : Bits_8 := 0;
+      --  Index of the first byte in Payload of the header IE list.
+
+      Header_IEs_Last : Bits_8 := 0;
+      --  Index of the last byte in Payload of the header IE list.
+      --  This is less than Header_IEs_First when the header IE list is empty.
 
       Payload_IEs_First : Bits_8 := 0;
-      Payload_IEs_Last  : Bits_8 := 0;
+      --  Index of the first byte in Payload of the payload IE list.
+
+      Payload_IEs_Last : Bits_8 := 0;
+      --  Index of the last byte in Payload of the payload IE list.
+      --  This is less than Payload_IEs_First when the payload IE list is
+      --  empty.
 
       Beacon_Payload_First : Bits_8 := 0;
-      Beacon_Payload_Last  : Bits_8 := 0;
+      --  Index of the first byte in Payload of the Beacon Payload.
+
+      Beacon_Payload_Last : Bits_8 := 0;
+      --  Index of the last byte in Payload of the Beacon Payload.
+      --  This is less than Beacon_Payload_First when the Beacon Payload is
+      --  empty.
 
       --  Extra info, not defined in IEEE 802.15.4-2024
-      RSSI          : PHY.RF_Power_dBm := 0;
-      Abs_Timestamp : Time_Units.Time := 0.0;
+
+      RSSI : PHY.RF_Power_dBm := 0;
+      --  The received signal strength of the received beacon.
    end record;
 
    function Is_Valid_PAN_Descriptor (Desc : PAN_Descriptor_Type) return Boolean
@@ -145,13 +179,33 @@ is
    --
    --  RIT_PASSIVE scan is not supported.
 
-   type MLME_SCAN_Req_Type is record
-      Scan_Type          : Scan_Type_Kind := ED;
-      Scan_Channels      : PHY.Channel_Boolean_Array := [others => False];
-      Scan_Duration      : PHY_Constants.Symbol_Count := 0;
-      Link_Quality_Scan  : Boolean := False;
-      PAN_ID_Suppressed  : Boolean := False;
-      Seq_Num_Suppressed : Boolean := False;
+   type MLME_SCAN_Req_Type (Scan_Type : Scan_Type_Kind := ED) is record
+      Scan_Channels : PHY.Channel_Boolean_Array := [others => False];
+      --  List of channels to be scanned.
+      --
+      --  For each channel index in the array, True indicates that the channel
+      --  is to be scanned, and False indicates that the channel is not
+      --  scanned.
+
+      Scan_Duration : PHY_Constants.Symbol_Count := 0;
+      --  The length of time, in symbol periods, to spend scanning each
+      --  channel.
+      --
+      --  This is ignored for orphan scans.
+
+      case Scan_Type is
+         when Enhanced_Active =>
+            PAN_ID_Suppressed : Boolean := False;
+            --  Set to True if the PAN ID is suppressed in the Enhanced Beacon
+            --  Request frame, or False otherwise.
+
+            Seq_Num_Suppressed : Boolean := False;
+            --  Set to True if the sequence number is suppressed in the
+            --  Enhanced Beacon Request frame, or False otherwise.
+
+         when ED | Active | Passive | Orphan =>
+            null;
+      end case;
    end record;
 
    -----------------------
@@ -162,23 +216,33 @@ is
 
    type Channel_ED_Range_Array is array (PHY.RF_Channel_Number) of PHY.ED_Range
    with Pack;
+   --  Energy Detection measurement for each RF channel
 
    subtype MLME_SCAN_Cfm_PAN_Descriptors_Length is
      Natural range 0 .. Adabee_Mlme_Config.MLME_SCAN_Cfm_Max_PAN_Descriptors;
+   --  Represents the number of PAN Descriptors in the PanDescriptorList field
+   --  of a MLME-SCAN.confirm primitive.
 
    type MLME_SCAN_Cfm_PAN_Descriptors is
      array (Positive range <>) of PAN_Descriptor_Type;
+   --  Array of PAN Descriptors
 
    type MLME_SCAN_Cfm_Type (Scan_Type : Scan_Type_Kind := ED) is record
       Status : Status_Code := Transaction_Expired;
+      --  The status of the scan request
 
       case Scan_Type is
          when ED =>
             Energy_Detect_List : Channel_ED_Range_Array := [others => 0];
+            --  The list of energy measurements, one for each channel searched.
+            --
+            --  Measurements are valid only if a scan was requested on the
+            --  channel and Status is Success.
 
          when others =>
             Unscanned_Channels : PHY.Channel_Boolean_Array :=
               [others => False];
+            --  List of channels given in the request that were not scanned
 
             case Scan_Type is
 
@@ -187,9 +251,13 @@ is
                     MLME_SCAN_Cfm_PAN_Descriptors
                       (1 .. MLME_SCAN_Cfm_PAN_Descriptors_Length'Last) :=
                       [others => <>];
+                  --  List of PAN descriptors, one for each beacon found during
+                  --  the scan if macAutoRequest is set to True.
 
                   Nb_PAN_Descriptors : MLME_SCAN_Cfm_PAN_Descriptors_Length :=
                     0;
+                  --  The number of PAN Descriptors stored in
+                  --  PAN_Descriptor_List.
 
                when others =>
                   null;
@@ -679,6 +747,9 @@ is
 
    type MLME_RESET_Req_Type is record
       Set_Default_PIB : Boolean := True;
+      --  If True, the MAC sublayer is reset and all MAC PIB attributes are
+      --  set to their default values. If False, the MAC sublayer is reset, but
+      --  all MAC PIB attributes retain their values from before the reset.
    end record;
 
    ------------------------
@@ -687,7 +758,7 @@ is
 
    --  Ref. IEEE 802.15.4-2024 Section 8.2.6.3
 
-   --  Success is the only alowed result, as specified in Table 8-13 of
+   --  Success is the only allowed result, as specified in Table 8-13 of
    --  IEEE 802.15.4-2024.
 
    type MLME_RESET_Cfm_Type is record
@@ -811,7 +882,7 @@ is
    --  This is useful for the user to be able to prove that the key aspects of
    --  the original request have not been changed when they get the confirm
    --  primitive back. For example, if they sent a MLME-SCAN.request, then they
-   --  will get a MLME-SCAN.request back (and not, say, a MLME-SET.request).
+   --  will get a MLME-SCAN.request back (and not say, a MLME-SET.request).
    --
    --  For some kinds of requests it is also desirable to prove that some key
    --  fields of the request are also preserved. For example, in the case of
@@ -874,6 +945,10 @@ is
    with
      Global =>
        (In_Out => (Confirm_Monitors, AdaBee.MAC.MLME.Task_Control.MAC_Events));
+   --  Called when a confirmation primitive is sent via the MLME-SAP.
+   --
+   --  This signals the relevant protected object(s) to wake up the next
+   --  higher layer(s).
 
 private
 
