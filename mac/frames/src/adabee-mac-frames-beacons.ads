@@ -270,7 +270,7 @@ is
        Reserved_2                at 0 range 7 .. 7;
      end record;
 
-   subtype Pending_Address_Index is Pending_Address_Count range 0 .. 6;
+   subtype Pending_Address_Index is Pending_Address_Count range 1 .. 7;
 
    type Pending_Short_Address_List is
      array (Pending_Address_Index range <>) of Headers.Short_Address_Field;
@@ -319,9 +319,9 @@ is
        Buffer'Length
        >= Pending_Address_Encoded_Length (Short_Addresses, Extended_Addresses)
 
-       and then (if Short_Addresses'Length > 0 then Short_Addresses'First = 0)
+       and then (if Short_Addresses'Length > 0 then Short_Addresses'First = 1)
        and then
-         (if Extended_Addresses'Length > 0 then Extended_Addresses'First = 0)
+         (if Extended_Addresses'Length > 0 then Extended_Addresses'First = 1)
 
        and then
          Pending_Address_List_Length_In_Range

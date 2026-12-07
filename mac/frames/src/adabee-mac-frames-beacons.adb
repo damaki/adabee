@@ -164,7 +164,7 @@ is
 
          Offset := Offset + 2;
 
-         pragma Loop_Invariant (Offset = 1 + Natural (I + 1) * 2);
+         pragma Loop_Invariant (Offset = 1 + Natural (I) * 2);
 
          pragma
            Loop_Invariant
@@ -182,7 +182,7 @@ is
 
          pragma
            Loop_Invariant
-             (Offset = 1 + (Short_Addresses'Length * 2) + Natural (I + 1) * 8);
+             (Offset = 1 + (Short_Addresses'Length * 2) + Natural (I) * 8);
 
          pragma
            Loop_Invariant
