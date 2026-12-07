@@ -14,6 +14,7 @@ is
    procedure Notify_Confirm_Pending (TID : Transaction_ID_Range) is
    begin
       Monitors (TID).Notify;
+      AdaBee.MAC.MLME.Task_Control.MAC_Events.Notify;
    end Notify_Confirm_Pending;
 
    -------------

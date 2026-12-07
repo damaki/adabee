@@ -8,6 +8,7 @@ pragma SPARK_Mode (On);
 with System;
 
 with LibSAP.Synchronous_User_Service_Access_Point;
+with AdaBee.MAC.MLME.Task_Control;
 
 with Adabee_Mlme_Config;
 
@@ -25,4 +26,6 @@ package AdaBee.MAC.MCPS.SAP.Indications is new
      Might_Require_Cleanup       => Indication_Kind_Requires_Cleanup,
      Valid_Indication            => Valid_Indication,
      Valid_Response              => Valid_Response,
-     Priority                    => System.Priority'Last);
+     Priority                    => System.Priority'Last,
+     Notify_Indication_Pending   =>
+       AdaBee.MAC.MLME.Task_Control.MAC_Events.Notify);

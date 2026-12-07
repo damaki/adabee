@@ -28,6 +28,32 @@ is
    --
    --  This cancels any radio operation that is currently in progress.
 
+   ----------------
+   -- MAC_Events --
+   ----------------
+
+   protected body MAC_Events is
+
+      ----------
+      -- Wait --
+      ----------
+
+      entry Wait when Signalled is
+      begin
+         Signalled := False;
+      end Wait;
+
+      ------------
+      -- Notify --
+      ------------
+
+      procedure Notify is
+      begin
+         Signalled := True;
+      end Notify;
+
+   end MAC_Events;
+
    --------------------
    -- Poke_MLME_Task --
    --------------------

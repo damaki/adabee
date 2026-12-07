@@ -10,6 +10,7 @@ with AdaBee.Crypto;
 with AdaBee.MAC.Frames.Headers;
 with AdaBee.MAC.Frames.Beacons;
 with AdaBee.MAC.MLME.Security_Types;
+with AdaBee.MAC.MLME.Task_Control;
 
 with AdaBee.Time_Units;
 with Adabee_Mlme_Config;
@@ -811,7 +812,9 @@ is
      Positive range 1 .. Adabee_Mlme_Config.MLME_Request_Queue_Capacity;
 
    procedure Notify_Confirm_Pending (TID : Transaction_ID_Range)
-   with Global => (In_Out => Confirm_Monitors);
+   with
+     Global =>
+       (In_Out => (Confirm_Monitors, AdaBee.MAC.MLME.Task_Control.MAC_Events));
 
 private
 

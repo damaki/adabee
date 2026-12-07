@@ -6,6 +6,7 @@
 with System;
 
 with AdaBee.MAC.Frames.Headers;
+with AdaBee.MAC.MLME.Task_Control;
 with AdaBee.PHY;
 with AdaBee.PHY_Constants;
 with AdaBee.Time_Units;
@@ -303,7 +304,9 @@ is
      Positive range 1 .. Adabee_Mlme_Config.MCPS_Request_Queue_Capacity;
 
    procedure Notify_Confirm_Pending (TID : Transaction_ID_Range)
-   with Global => (In_Out => Confirm_Monitors);
+   with
+     Global =>
+       (In_Out => (Confirm_Monitors, AdaBee.MAC.MLME.Task_Control.MAC_Events));
 
 private
 
