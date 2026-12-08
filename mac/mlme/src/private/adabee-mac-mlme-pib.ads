@@ -16,7 +16,7 @@ private with AdaBee.PHY;
 --  MLME-GET requests.
 
 private package AdaBee.MAC.MLME.PIB
-  with Elaborate_Body, SPARK_Mode
+  with SPARK_Mode
 is
 
    use type AdaBee.MAC.Frames.Headers.Extended_Address_Field;
