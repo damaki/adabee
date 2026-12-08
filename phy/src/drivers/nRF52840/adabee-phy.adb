@@ -212,12 +212,10 @@ is
    procedure Prepare_Transmit (Packet : Byte_Array; Ignore_CCA : Boolean)
    with Pre => Packet'Length <= Maximum_Packet_Length;
    --  Load a packet into the PHY packet buffer and configure the RADIO
-   --  for a transmit operation. Also clears the Operation_Complete event flag.
+   --  for a transmit operation.
 
    procedure Prepare_Receive;
-   --  Configure the RADIO for a receive operation.
-   --
-   --  Also clears the Operation_Complete event flag.
+   --  Configure the RADIO for a receive operation
 
    procedure Clear_Receive_Interrupts_And_Alarms;
    --  Disable the interrupts & alarms used during reception
@@ -226,9 +224,7 @@ is
    --  Disable the interrupts & alarms used during transmission
 
    procedure Prepare_CCA_Scan;
-   --  Configure the RADIO for a CCA (without transmitting afterwards).
-   --
-   --  Also clears the Operation_Complete event flag.
+   --  Configure the RADIO for a CCA (without transmitting afterwards)
 
    procedure Set_Rx_Window_End_Alarm (Rx_End_Time : AdaBee.Time_Units.Time);
    --  Configures a high precision alarm in the PPI scheduler to trigger
@@ -456,13 +452,13 @@ is
       -- Event Data --
       ----------------
 
-      Event_Flags  : Event_Flags_Array := [others => False];
+      Event_Flags : Event_Flags_Array := [others => False];
       --  Set of flags for events that have occurred.
 
       Event_Filter : Event_Flags_Array := [others => True];
       --  Set of event flags that are currently enabled
 
-      Has_Event    : Boolean := False;
+      Has_Event : Boolean := False;
       --  True when at least one event flag is True in both Event_Flags and
       --  Event_Filter.
 
@@ -479,14 +475,14 @@ is
       -- Tx/Rx Data --
       ----------------
 
-      SFD_Time             : Time_Units.Time := 0.0;
+      SFD_Time : Time_Units.Time := 0.0;
       --  Captured timestamp of the SFD part of the received packet.
 
-      Have_Rx_Packet       : Boolean := False;
+      Have_Rx_Packet : Boolean := False;
       --  True when a packet has been received that has passed the receive
       --  filtering.
 
-      SFD_Detected         : Boolean := False;
+      SFD_Detected : Boolean := False;
       --  True when the SFD part of the frame has been received.
       --
       --  This is used to determine whether the radio receiver should be
@@ -1559,11 +1555,19 @@ is
    procedure Start_CCA_Scan is
    begin
       PHY_API_State := CCA_Scan_Active;
-      Radio_Operation_Completed := False;
 
-      Prepare_CCA_Scan;
+      if PHY_CCA_Mode = ALOHA then
+         Radio_Operation_Completed := True;
+         Last_CCA_Result := Clear;
+         Driver.Set_Event (Operation_Complete);
 
-      RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
+      else
+         Radio_Operation_Completed := False;
+
+         Prepare_CCA_Scan;
+
+         RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
+      end if;
    end Start_CCA_Scan;
 
    ----------------------------
@@ -1577,41 +1581,50 @@ is
 
    begin
       PHY_API_State := CCA_Scan_Active;
-      Radio_Operation_Completed := False;
 
-      Prepare_CCA_Scan;
+      if PHY_CCA_Mode = ALOHA then
+         Radio_Operation_Completed := True;
+         Last_CCA_Result := Clear;
+         Driver.Set_Event (Operation_Complete);
 
-      --  Adjust the CCA_Begin_Time based on the Rx ramp-up time so that CCA
-      --  starts at the requested time.
+      else
+         Radio_Operation_Completed := False;
 
-      CCA_Time_Adjusted :=
-        AdaBee.Time_Units.Time'Base'Max (CCA_Begin_Time - RXRU_Duration, 0.0);
+         Prepare_CCA_Scan;
 
-      --  Configure the PPI channel to connect the alarm event (from the PPI
-      --  scheduler) to the radio's TXEN task. If CCA is used, then trigger
-      --  RXEN to perform CCA before transmitting.
+         --  Adjust the CCA_Begin_Time based on the Rx ramp-up time so that CCA
+         --  starts at the requested time.
 
-      Enable_PPI
-        (Channel => PPI_CH_CCA_Delayed_RXEN,
-         EEP     => 0,
-         TEP     => To_UInt32 (RADIO_Periph.TASKS_RXEN'Address));
+         CCA_Time_Adjusted :=
+           AdaBee.Time_Units.Time'Base'Max
+             (CCA_Begin_Time - RXRU_Duration, 0.0);
 
-      PPI_Scheduler.Scheduler.Set_High_Precision_Alarm
-        (Channel         => PPISCH_CH_CCA_Start_Delayed,
-         Trigger_At      => CCA_Time_Adjusted,
-         EEP_Address     =>
-           PPI_Periph.CH (PPI_CH_CCA_Delayed_RXEN).EEP'Address,
-         Already_Expired => Already_Expired);
+         --  Configure the PPI channel to connect the alarm event (from the PPI
+         --  scheduler) to the radio's TXEN task. If CCA is used, then trigger
+         --  RXEN to perform CCA before transmitting.
 
-      if Already_Expired then
+         Enable_PPI
+           (Channel => PPI_CH_CCA_Delayed_RXEN,
+            EEP     => 0,
+            TEP     => To_UInt32 (RADIO_Periph.TASKS_RXEN'Address));
 
-         Disable_PPI (Channel => PPI_CH_CCA_Delayed_RXEN);
+         PPI_Scheduler.Scheduler.Set_High_Precision_Alarm
+           (Channel         => PPISCH_CH_CCA_Start_Delayed,
+            Trigger_At      => CCA_Time_Adjusted,
+            EEP_Address     =>
+              PPI_Periph.CH (PPI_CH_CCA_Delayed_RXEN).EEP'Address,
+            Already_Expired => Already_Expired);
 
-         --  The CCA start time already passed, so start CCA immediately
-         --  if RXEN wasn't already triggered.
+         if Already_Expired then
 
-         if RADIO_Periph.STATE.STATE = Disabled then
-            RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
+            Disable_PPI (Channel => PPI_CH_CCA_Delayed_RXEN);
+
+            --  The CCA start time already passed, so start CCA immediately
+            --  if RXEN wasn't already triggered.
+
+            if RADIO_Periph.STATE.STATE = Disabled then
+               RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
+            end if;
          end if;
       end if;
    end Start_CCA_Scan_Delayed;

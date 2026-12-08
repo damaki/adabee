@@ -879,8 +879,7 @@ is
         null         => Radio_State),
      Pre     => Current_State = Idle,
      Post    => Current_State = CCA_Scan_Active;
-   --
-   --  This clears the Operation_Complete event flag on entry.
+   --  Begin a Clear Channel Assessment (CCA) scan now.
    --
    --  This procedure starts the CCA scan operation then returns immediately.
    --  The Operation_Complete event flag will be set when the CCA scan is
@@ -898,12 +897,15 @@ is
         null         => Radio_State),
      Pre     => Current_State = Idle,
      Post    => Current_State = CCA_Scan_Active;
+   --  Begin a Clear Channel Assessment (CCA) scan at the time specified by
+   --  CCA_Begin_Time.
    --
-   --  This clears the Operation_Complete event flag on entry.
+   --  This procedure starts the asynchronous CCA scan operation then returns
+   --  immediately. The Operation_Complete event flag will be set when the CCA
+   --  scan is complete.
    --
-   --  This procedure starts the CCA scan operation then returns immediately.
-   --  The Operation_Complete event flag will be set when the CCA scan is
-   --  complete.
+   --  If the currently configured CCA mode is ALOHA, then the CCA scan
+   --  is completed immediately without waiting for the CCA_Begin_Time.
 
    procedure Finish_CCA_Scan
    with
@@ -914,6 +916,8 @@ is
         Packet_Info => Radio_Device),
      Pre     => Current_State = CCA_Scan_Active,
      Post    => (Current_State in CCA_Scan_Active | CCA_Scan_Complete);
+   --  Check if the CCA scan has completed and if so, transition to the
+   --  CCA_Scan_Complete state.
 
    procedure Get_CCA_Result (CCA_Result : out CCA_Result_Kind)
    with
@@ -922,8 +926,8 @@ is
      Pre     => Current_State in Tx_Complete | CCA_Scan_Complete;
    --  Check the result of the Clear Channel Assessment (CCA).
    --
-   --  Note that if the current CCA mode is ALOHA, then this always reports
-   --  that the channel is Clear.
+   --  Note that if the configured CCA mode was ALOHA when the CCA scan was
+   --  scheduled, then this always reports that the channel is Clear.
 
    -----------------------
    -- Receive Filtering --
