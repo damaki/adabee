@@ -153,15 +153,14 @@ is
        and then
          Frames.Headers.Decoder_Model.MHR_Length (Frame)
          = Frames.Headers.Decoder_Model.MHR_Length (Frame'Old)
+       and then
+         Frames.Layouts.Formal_Model.Layout_Header_IEs_Valid (Frame, Layout)
 
        and then
          (if Status = Success
           then
             IE_Status_List'Initialized
 
-            and then
-              Frames.Layouts.Formal_Model.Layout_Header_IEs_Valid
-                (Frame, Layout)
             and then Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
 
             and then
@@ -259,15 +258,14 @@ private
        and then
          Frames.Headers.Decoder_Model.MHR_Length (Frame)
          = Frames.Headers.Decoder_Model.MHR_Length (Frame'Old)
+       and then
+         Frames.Layouts.Formal_Model.Layout_Header_IEs_Valid (Frame, Layout)
 
        and then
          (if Status = Success
           then
             IE_Status_List'Initialized
 
-            and then
-              Frames.Layouts.Formal_Model.Layout_Header_IEs_Valid
-                (Frame, Layout)
             and then Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
 
             and then
