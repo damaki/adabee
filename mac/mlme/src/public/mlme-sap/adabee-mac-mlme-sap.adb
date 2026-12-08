@@ -17,6 +17,16 @@ is
       AdaBee.MAC.MLME.Task_Control.MAC_Events.Notify;
    end Notify_Confirm_Pending;
 
+   -----------------------------
+   -- Notify_Response_Pending --
+   -----------------------------
+
+   procedure Notify_Response_Pending (TID : Positive) is
+      pragma Unreferenced (TID);
+   begin
+      AdaBee.MAC.MLME.Task_Control.Poke_MLME_Task;
+   end Notify_Response_Pending;
+
    -------------
    -- Monitor --
    -------------

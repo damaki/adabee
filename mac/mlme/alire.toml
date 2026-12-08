@@ -54,9 +54,15 @@ adabee_phy = { path="../../phy" }
 # allows more beacons to be returned from a scan when macAutoRequest = TRUE
 MLME_SCAN_Cfm_Max_PAN_Descriptors = { type = "Integer", first = 0, default = 0 }
 
-# Configures the maximum number of concurrent transactions in the MLME-SAP.
+# Configures the maximum number of concurrent requests that can be queued in
+# the MLME-SAP.
 # Higher values result in higher RAM usage.
 MLME_Request_Queue_Capacity = { type = "Integer", first = 1, default = 2 }
+
+# Configures the maximum number of concurrent indications that can be queued in
+# the MLME-SAP.
+# Higher values result in higher RAM usage.
+MLME_Indication_Queue_Capacity = { type = "Integer", first = 1, default = 2 }
 
 # Configures the maximum number of MSDUs that can be queued for transmission
 # in the MCPS-SAP, i.e. the maximum number of MCPS-DATA.request primitives.

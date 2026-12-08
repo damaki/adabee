@@ -49,6 +49,7 @@ is
    use type AdaBee.MAC.MLME.Security_Types.Sec_Device_List_Index;
    use type AdaBee.MAC.MLME.Security_Types.Sec_Key_ID_Lookup_List_Index;
    use all type AdaBee.MAC.Frames.Headers.Address_Mode_Field;
+   use all type AdaBee.MAC.Frames.Headers.Seq_Number_Suppression_Field;
    use all type AdaBee.Crypto.Algorithm_Kind;
 
    --------------------
@@ -97,6 +98,16 @@ is
       GTS_Permit : Boolean := False;
       --  True if the beacon is from the PAN coordinator that is accepting
       --  GTS requests.
+
+      Security_Params :
+        AdaBee.MAC.MLME.Security_Types.Security_Parameter_Descriptor :=
+          (others => <>);
+      --  The security parameters of the received beacon frame.
+
+      Security_Status : Status_Code := Unsupported_Security;
+      --  Success if there was no error in the security processing of the
+      --  received beacon frame. Any other value indicates an error in the
+      --  security processing.
 
       Payload : Byte_Array (1 .. Max_Beacon_Payload_Size) := [others => 0];
       --  Stores the variable-length HeaderIeList, PayloadIeList, and
@@ -934,6 +945,82 @@ is
        Kind.Kind = MLME_SET_Req
        and then Kind.PIB_Attribute = Sec_Key_ID_Lookup_List);
 
+   -----------------------------------
+   -- MLME-BEACON-NOTIFY.indication --
+   -----------------------------------
+
+   type MLME_BEACON_NOTIFY_Ind_Type is record
+      PAN_Descriptor  : PAN_Descriptor_Type := (others => <>);
+      Sequence_Number : AdaBee.MAC.Frames.Headers.Variant_Sequence_Number :=
+        (Suppression => Suppressed);
+   end record;
+
+   function Is_Valid_BEACON_NOTIFY_Ind
+     (Ind : MLME_BEACON_NOTIFY_Ind_Type) return Boolean
+   is (
+       --  The sequence number is always present in beacon frames.
+       --  Enhanced beacon frames can have their sequence number suppressed.
+       if Ind.PAN_Descriptor.Beacon_Type = Beacon
+       then Ind.Sequence_Number.Suppression = Not_Suppressed);
+
+   ----------------------
+   -- MLME Indications --
+   ----------------------
+
+   type MLME_Indication_Kind is (MLME_BEACON_NOTIFY_Ind)
+   with Default_Value => MLME_BEACON_NOTIFY_Ind;
+
+   type MLME_Indication_Type
+     (Kind : MLME_Indication_Kind := MLME_Indication_Kind'First)
+   is record
+      case Kind is
+         when MLME_BEACON_NOTIFY_Ind =>
+            BEACON_NOTIFY : MLME_BEACON_NOTIFY_Ind_Type := (others => <>);
+      end case;
+   end record;
+
+   function Valid_Indication (Ind : MLME_Indication_Type) return Boolean
+   is (case Ind.Kind is
+         when MLME_BEACON_NOTIFY_Ind =>
+           Is_Valid_BEACON_NOTIFY_Ind (Ind.BEACON_NOTIFY));
+
+   function Requires_Response
+     (Ind : MLME_Indication_Type with Unreferenced) return Boolean
+   is (False);
+
+   function Indication_Requires_Cleanup
+     (Ind : MLME_Indication_Type with Unreferenced) return Boolean
+   is (False);
+
+   --------------------
+   -- MLME Responses --
+   --------------------
+
+   type MLME_Response_Type is record
+      Dummy : Bits_8 := 0;
+   end record;
+
+   function Valid_Response
+     (Ind : MLME_Indication_Type with Unreferenced;
+      Res : MLME_Response_Type with Unreferenced) return Boolean
+   is (True);
+
+   function Response_Requires_Cleanup
+     (Res : MLME_Response_Type with Unreferenced) return Boolean
+   is (False);
+
+   ---------------------------
+   -- MLME Indication Kinds --
+   ---------------------------
+
+   function Indication_Kind
+     (Ind : MLME_Indication_Type) return MLME_Indication_Kind
+   is (Ind.Kind);
+
+   function Indication_Kind_Requires_Cleanup
+     (Kind : MLME_Indication_Kind with Unreferenced) return Boolean
+   is (False);
+
    ----------------------------
    -- Transaction Management --
    ----------------------------
@@ -949,6 +1036,11 @@ is
    --
    --  This signals the relevant protected object(s) to wake up the next
    --  higher layer(s).
+
+   procedure Notify_Response_Pending (TID : Positive)
+   with Inline, Global => (In_Out => AdaBee.PHY.Radio_Events);
+   --  Notify the MLME task that a .response primitive has been sent via the
+   --  MLME-SAP.
 
 private
 
