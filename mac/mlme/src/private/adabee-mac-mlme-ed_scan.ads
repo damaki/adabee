@@ -3,11 +3,6 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 --
---
---  Copyright 2026 (C) Daniel King
---
---  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
---
 
 with AdaBee.MAC.MLME.SAP.Requests;
 with AdaBee.PHY_Constants;
