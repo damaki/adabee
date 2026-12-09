@@ -1050,13 +1050,17 @@ is
    is (if MHR.Long_Frame_Control = Short
        then
          MHR.Frame_Type = Multipurpose
-         and then MHR.Frame_Pending = Not_Pending
-         and then MHR.AR = Not_Required
-         and then MHR.IE_Present = Not_Present
-         and then MHR.Frame_Version = IEEE_802_15_4_2003
-         and then MHR.Sequence_Number.Suppression = Suppressed
+         and then MHR.Frame_Pending = Frame_Pending_Field'Val (0)
+         and then MHR.AR = Ack_Required_Field'Val (0)
+         and then MHR.IE_Present = IE_Present_Field'Val (0)
+         and then MHR.Frame_Version = Frame_Version_Field'Val (0)
+         and then
+           MHR.Sequence_Number.Suppression
+           = Seq_Number_Suppression_Field'Val (0)
          and then not MHR.Destination_PAN_ID.Present
-         and then MHR.Aux_Security_Header.Security_Enabled = Disabled);
+         and then
+           MHR.Aux_Security_Header.Security_Enabled
+           = Security_Enabled_Field'Val (0));
    --  Returns True if the Long_Frame_Control field is correctly configured
    --  for the header contents.
    --
