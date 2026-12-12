@@ -62,8 +62,8 @@ is
       MHR               : Valid_MAC_Header;
       MHR_Length        : Natural;
       Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Integer;
-      MAC_Payload_Last  : out Integer;
+      MAC_Payload_First : out Positive;
+      MAC_Payload_Last  : out Natural;
       Has_Payload_IEs   : out Boolean;
       Result            : out Status_Code)
    with
@@ -153,8 +153,8 @@ is
       MHR_Length        : Natural;
       Header_IE_First   : out Positive;
       Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Integer;
-      MAC_Payload_Last  : out Integer;
+      MAC_Payload_First : out Positive;
+      MAC_Payload_Last  : out Natural;
       Has_Payload_IEs   : out Boolean;
       Result            : out Status_Code)
    with
@@ -243,8 +243,8 @@ is
       MHR               : out MAC_Header;
       Header_IE_First   : out Positive;
       Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Integer;
-      MAC_Payload_Last  : out Integer;
+      MAC_Payload_First : out Positive;
+      MAC_Payload_Last  : out Natural;
       Has_Payload_IEs   : out Boolean;
       Result            : out Status_Code)
    with
