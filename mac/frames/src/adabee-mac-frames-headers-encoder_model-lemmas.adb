@@ -56,6 +56,7 @@ is
    begin
       Lemma_Frame_Control_Preserved (F1, F2, MHR);
       Lemma_Security_Control_Preserved (F1, F2, MHR);
+      Decoder_Model.Lemmas.Lemma_Key_ID_Preserved (F1, F2);
       Decoder_Model.Lemmas.Lemma_Aux_Security_Header_Preserved (F1, F2);
 
       Model_Equivalence.Lemma_Get_Aux_Security_Header_Equivalence (MHR, F1);

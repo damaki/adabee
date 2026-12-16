@@ -3,11 +3,11 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 --
+pragma SPARK_Mode (Off);
+
 with Ada.Real_Time;
 
-package body AdaBee.PHY
-  with SPARK_Mode => Off
-is
+package body AdaBee.PHY is
 
    Symbol_Rate : constant := 4_800; --  Slowest symbol rate in IEEE 802.15.4
 

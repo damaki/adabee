@@ -6,7 +6,6 @@
 with Ada.Unchecked_Conversion;
 with System;
 
-with AdaBee.MAC.Frames.Beacons;
 with AdaBee.MAC.Frames.Info_Elements.Generic_Lists;
 with AdaBee.MAC.Frames.Info_Elements.Generic_Lists.Lemmas;
 
@@ -112,6 +111,32 @@ is
 
    --  Ref. Section 10.2.8.1 of IEEE 802.15.4-2024
 
+   type Superframe_Specification_Field is record
+      Beacon_Order       : Beacon_Order_Number;
+      Superframe_Order   : Superframe_Order_Number;
+      Final_CAP_Slot     : Slot_Number;
+      BLE                : Boolean;
+      Reserved           : Bit;
+      PAN_Coordinator    : Boolean;
+      Association_Permit : Boolean;
+   end record
+   with
+     Size                 => 16,
+     Alignment            => 1,
+     Bit_Order            => System.Low_Order_First,
+     Scalar_Storage_Order => System.Low_Order_First;
+
+   for Superframe_Specification_Field use
+     record
+       Beacon_Order       at 0 range 0 .. 3;
+       Superframe_Order   at 0 range 4 .. 7;
+       Final_CAP_Slot     at 0 range 8 .. 11;
+       BLE                at 0 range 12 .. 12;
+       Reserved           at 0 range 13 .. 13;
+       PAN_Coordinator    at 0 range 14 .. 14;
+       Association_Permit at 0 range 15 .. 15;
+     end record;
+
    type CFP_Specification_Field is record
       Nb_GTS         : Slot_Number;
       First_CFP_Slot : Slot_Number;
@@ -135,7 +160,7 @@ is
 
    type Simplified_Superframe_Spec_Field is record
       Timestamp       : Bits_16;
-      Superframe_Spec : Beacons.Superframe_Specification_Field;
+      Superframe_Spec : Superframe_Specification_Field;
       CFP_Spec        : CFP_Specification_Field;
    end record
    with

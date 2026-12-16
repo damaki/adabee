@@ -607,6 +607,13 @@ is
          --  from the start of the list.
          pragma Loop_Invariant (Reachable (IE_List'First, IE_List, Pos));
 
+         --  All MLME IEs in the list starting at Pos contain a valid nested
+         --  IE list.
+         pragma
+           Loop_Invariant
+             (Frames.Info_Elements.Payloads.Nested_IE_Lists_Valid
+                (IE_List, Pos));
+
          --  Pos is always past the IEs visited so far
          pragma Loop_Invariant (for all P of Visited => Pos > P);
 
@@ -641,6 +648,21 @@ is
 
               --  All visited IEs are positioned before Pos
               and then (for all P of Visited => P < Pos));
+
+         --  All visited MLME IEs contain a valid nested IE list
+         pragma
+           Loop_Invariant
+             (for all P of Visited =>
+                (declare
+                   Header : constant Header_Field := IE_Header (IE_List, P);
+                 begin
+                   (if Header.Group_ID = MLME_IE and then Header.Length > 0
+                    then
+                      (declare
+                         Nested_IE_List : constant Byte_Array :=
+                           Payload_IEs_Model.IE_Content (IE_List, P);
+                       begin
+                         Nested_IEs_Model.Valid_IE_List (Nested_IE_List)))));
 
          --  All visited positions are marked as Passed if and only if it
          --  denotes a valid IE position
@@ -846,6 +868,13 @@ is
          --  from the start of the list.
          pragma Loop_Invariant (Reachable (IE_List'First, IE_List, Pos));
 
+         --  All MLME IEs in the list starting at Pos contain a valid nested
+         --  IE list.
+         pragma
+           Loop_Invariant
+             (Frames.Info_Elements.Payloads.Nested_IE_Lists_Valid
+                (IE_List, Pos));
+
          pragma
            Loop_Invariant
              (
@@ -869,8 +898,23 @@ is
                    Reachable_Set (IE_List, Pos),
                    Visited));
 
-        --  IE statuses for positions that do not denote any payload or nested
-        --  IE are unchanged.
+         --  All visited MLME IEs contain a valid nested IE list
+         pragma
+           Loop_Invariant
+             (for all P of Visited =>
+                (declare
+                   Header : constant Header_Field := IE_Header (IE_List, P);
+                 begin
+                   (if Header.Group_ID = MLME_IE and then Header.Length > 0
+                    then
+                      (declare
+                         Nested_IE_List : constant Byte_Array :=
+                           Payload_IEs_Model.IE_Content (IE_List, P);
+                       begin
+                         Nested_IEs_Model.Valid_IE_List (Nested_IE_List)))));
+
+         --  IE statuses for positions that do not denote any payload or nested
+         --  IE are unchanged.
          pragma
            Loop_Invariant
              (for all I in IE_Status_List'Range =>
@@ -881,8 +925,8 @@ is
                              (IE_List, IE_List'First)
                  then IE_Status_List (I) = IE_Status_List_Old (I)));
 
-       --  Visited payload IEs their IE status set to Failed when the key usage
-       --  policy check fails for that IE.
+         --  Visited payload IEs their IE status set to Failed when the key
+         --  usage policy check fails for that IE.
          pragma
            Loop_Invariant
              (for all I of Visited =>
@@ -894,9 +938,9 @@ is
                    = Failed
                  then IE_Status_List (I) = Failed));
 
-       --  Visited nested IEs their IE status set to Failed when either its
-       --  parent payload IE fails its key usage policy check, or if its own
-       --  key usage policy check fails.
+         --  Visited nested IEs their IE status set to Failed when either its
+         --  parent payload IE fails its key usage policy check, or if its own
+         --  key usage policy check fails.
          pragma
            Loop_Invariant
              (for all I of Visited =>

@@ -104,6 +104,19 @@ is
 
       Lemmas.Lemma_Reachable_IE_Content_Preserved_Prefix
         (Buffer (Buffer'First .. X + (Length - 1)), B2 => Buffer, X => X);
+
+      Lemma_Nested_IE_Lists_Valid_Defs_Eq
+        (Buffer (Buffer'First .. X + (Length - 1)), X);
+
+      pragma
+        Assert
+          (Reachable_Nested_IE_Lists_Valid
+             (Buffer (Buffer'First .. X + (Length - 1)), X));
+
+      pragma Assert (Reachable_Nested_IE_Lists_Valid (Buffer, X));
+
+      Lemmas.Lemma_Valid_IE_List_Append (Buffer, X, Length);
+      Lemma_Nested_IE_Lists_Valid_Defs_Eq (Buffer, X);
    end Lemma_Nested_IE_Lists_Valid_Append;
 
    -----------------------------------
@@ -117,6 +130,8 @@ is
 
       if Payloads.Lists.Formal_Model.Valid_IE_List (Buffer, X + Length) then
          Payloads.Lemmas.Lemma_Reachable_Set_Concat (Buffer, X, Length);
+
+         Lemma_Nested_IE_Lists_Valid_Defs_Eq (Buffer, X);
 
          pragma Assert (not Nested_IE_Lists_Valid (Buffer, X));
       end if;
@@ -170,6 +185,40 @@ is
          pragma Assert_And_Cut (Payload_And_Nested_IE_Lists_Valid (B2, X2));
       end if;
    end Lemma_Nested_IE_Lists_Valid_Preserved;
+
+   -----------------------------------------
+   -- Lemma_Nested_IE_Lists_Valid_Defs_Eq --
+   -----------------------------------------
+
+   procedure Lemma_Nested_IE_Lists_Valid_Defs_Eq
+     (Buffer : Byte_Array; X : Positive) is
+   begin
+      if not Payloads.Lists.Is_Last_IE (Buffer, X) then
+         Payloads.Lemmas.Lemma_Reachable_Next (Buffer, X);
+         Lemma_Nested_IE_Lists_Valid_Defs_Eq
+           (Buffer, Payloads.Lists.Next_IE_Position (Buffer, X));
+      end if;
+   end Lemma_Nested_IE_Lists_Valid_Defs_Eq;
+
+   ------------------------------------
+   -- Reachable_Payload_Or_Nested_IE --
+   ------------------------------------
+
+   function Reachable_Payload_Or_Nested_IE
+     (Buffer : Byte_Array; X : Positive) return Boolean is
+   begin
+      Lemma_Nested_IE_Lists_Valid_Defs_Eq (Buffer, Buffer'First);
+
+      return
+        Payloads.Lists.Formal_Model.Reachable (Buffer, X)
+        or else
+          (for some P of Payloads.Lists.Formal_Model.Reachable_Set (Buffer) =>
+             Payloads.Lists.IE_Header (Buffer, P).Group_ID = MLME_IE
+             and then Payloads.Lists.IE_Header (Buffer, P).Length > 0
+             and then
+               Nested.Lists.Formal_Model.Reachable
+                 (Payloads.Lists.Formal_Model.IE_Content (Buffer, P), X));
+   end Reachable_Payload_Or_Nested_IE;
 
    ------------------------------------------
    -- Validate_Payload_And_Nested_IE_Lists --

@@ -111,19 +111,15 @@ is
       Status              : out Status_Code)
    with
      Global                 =>
-       (Input    => PIB.DB,
-        In_Out   =>
+       (Input  => PIB.DB,
+        In_Out =>
           (AdaBee.MAC.MLME.PIB.Sec_DB,
            AdaBee.MAC.MLME.Metrics.MAC_Security_Failure,
-           AdaBee.Crypto.Crypto_Engine),
-        Proof_In => AdaBee.Crypto.Crypto_Engine_Power_State),
+           AdaBee.Crypto.Crypto_Engine)),
      Relaxed_Initialization => IE_Status_List,
      Pre                    =>
-       AdaBee.Crypto.Crypto_Engine_Enabled
-
-       and then
-         Incoming_Frame_Security_Preconditions
-           (Frame, MHR, Layout, Payload_IEs_Present)
+       Incoming_Frame_Security_Preconditions
+         (Frame, MHR, Layout, Payload_IEs_Present)
 
        --  If IE lists are present, then the IE_Status_List must span at least
        --  the range of the Frame where IEs can be located.
@@ -132,7 +128,7 @@ is
           then
             IE_Status_List'First <= Layout.Header_IEs_First
             and then IE_Status_List'Last >= Layout.Header_IEs_Last
-            and then IE_Status_List'Last >= Layout.MAC_Payload_Last),
+            and then IE_Status_List'Last >= Frame'Last - Frames.FCS_Length),
      Post                   =>
        --  Header IE and MAC payload indices in the Layout are unchanged
        Layout.Header_IEs_First = Layout'Old.Header_IEs_First
@@ -155,6 +151,9 @@ is
          = Frames.Headers.Decoder_Model.MHR_Length (Frame'Old)
        and then
          Frames.Layouts.Formal_Model.Layout_Header_IEs_Valid (Frame, Layout)
+       and then
+         Frames.Headers.Decoder_Model.Is_Payload_IE_Present (Frame)
+         = Frames.Headers.Decoder_Model.Is_Payload_IE_Present (Frame'Old)
 
        and then
          (if Status = Success
@@ -215,16 +214,13 @@ private
       Status              : out Status_Code)
    with
      Global                 =>
-       (Input    => AdaBee.MAC.MLME.PIB.DB,
-        In_Out   => (AdaBee.MAC.MLME.PIB.Sec_DB, AdaBee.Crypto.Crypto_Engine),
-        Proof_In => AdaBee.Crypto.Crypto_Engine_Power_State),
+       (Input  => AdaBee.MAC.MLME.PIB.DB,
+        In_Out => (AdaBee.MAC.MLME.PIB.Sec_DB, AdaBee.Crypto.Crypto_Engine)),
      Relaxed_Initialization => IE_Status_List,
      Pre                    =>
        --  This security procedure is used when the Security Enabled field is
        --  set to one (enabled).
        MHR.Aux_Security_Header.Security_Enabled = Enabled
-
-       and then AdaBee.Crypto.Crypto_Engine_Enabled
 
        and then
          Incoming_Frame_Security_Preconditions
@@ -237,7 +233,7 @@ private
           then
             IE_Status_List'First <= Layout.Header_IEs_First
             and then IE_Status_List'Last >= Layout.Header_IEs_Last
-            and then IE_Status_List'Last >= Layout.MAC_Payload_Last),
+            and then IE_Status_List'Last >= Frame'Last - Frames.FCS_Length),
      Post                   =>
        --  Header IE and MAC payload indices in the Layout are unchanged
        Layout.Header_IEs_First = Layout'Old.Header_IEs_First
@@ -260,6 +256,9 @@ private
          = Frames.Headers.Decoder_Model.MHR_Length (Frame'Old)
        and then
          Frames.Layouts.Formal_Model.Layout_Header_IEs_Valid (Frame, Layout)
+       and then
+         Frames.Headers.Decoder_Model.Is_Payload_IE_Present (Frame)
+         = Frames.Headers.Decoder_Model.Is_Payload_IE_Present (Frame'Old)
 
        and then
          (if Status = Success
@@ -314,7 +313,7 @@ private
           then
             IE_Status_List'First <= Layout.Header_IEs_First
             and then IE_Status_List'Last >= Layout.Header_IEs_Last
-            and then IE_Status_List'Last >= Layout.MAC_Payload_Last),
+            and then IE_Status_List'Last >= Frame'Last - Frames.FCS_Length),
 
      Post                   =>
        --  Header IE and MAC payload indices in the Layout are unchanged

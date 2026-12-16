@@ -65,7 +65,17 @@ is
    procedure Begin_Scan (FSM : in out Machine) is
    begin
       FSM.Pending := False;
-      ED_Scan.Begin_ED_Scan (FSM.ED_Scan, FSM.Handle);
+
+      case SAP.Requests.Request_Reference (FSM.Handle).all.SCAN.Scan_Type is
+         when ED      =>
+            ED_Scan.Begin_ED_Scan (FSM.ED_Scan, FSM.Handle);
+
+         when Passive =>
+            Beacon_Scan.Begin_Scan (FSM.Beacon_Scan, FSM.Handle);
+
+         when others  =>
+            pragma Assert (False); --  Unreachable
+      end case;
    end Begin_Scan;
 
    -----------------
@@ -97,7 +107,8 @@ is
                     (Scan_Type           => Active,
                      Status              => Cancelled,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
-                     PAN_Descriptor_List => [others => <>],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Passive         =>
@@ -107,7 +118,8 @@ is
                     (Scan_Type           => Passive,
                      Status              => Cancelled,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
-                     PAN_Descriptor_List => [others => <>],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Enhanced_Active =>
@@ -117,7 +129,8 @@ is
                     (Scan_Type           => Enhanced_Active,
                      Status              => Cancelled,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
-                     PAN_Descriptor_List => [others => <>],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Orphan          =>
@@ -147,8 +160,11 @@ is
 
          when Scan_Active  =>
             case Current_Scan_Type (FSM) is
-               when ED =>
+               when ED      =>
                   ED_Scan.Cancel_ED_Scan (FSM.Handle);
+
+               when Passive =>
+                  Beacon_Scan.Cancel_Scan (FSM.Handle);
             end case;
       end case;
    end Cancel_Scan;
@@ -159,8 +175,16 @@ is
 
    procedure Notify_PHY_Operation_Complete (FSM : in out Machine) is
    begin
-      AdaBee.MAC.MLME.ED_Scan.Notify_PHY_Operation_Complete
-        (FSM.ED_Scan, FSM.Handle);
+      case Current_Scan_Type (FSM) is
+         when ED      =>
+            AdaBee.MAC.MLME.ED_Scan.Notify_PHY_Operation_Complete
+              (FSM.ED_Scan, FSM.Handle);
+
+         when Passive =>
+            AdaBee.MAC.MLME.Beacon_Scan.Notify_PHY_Operation_Complete
+              (FSM.Beacon_Scan, FSM.Handle);
+
+      end case;
    end Notify_PHY_Operation_Complete;
 
    ---------------------
@@ -201,7 +225,8 @@ is
                     (Scan_Type           => Active,
                      Status              => Reason,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
-                     PAN_Descriptor_List => [others => <>],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Passive         =>
@@ -211,7 +236,8 @@ is
                     (Scan_Type           => Passive,
                      Status              => Reason,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
-                     PAN_Descriptor_List => [others => <>],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Enhanced_Active =>
@@ -221,7 +247,8 @@ is
                     (Scan_Type           => Enhanced_Active,
                      Status              => Reason,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
-                     PAN_Descriptor_List => [others => <>],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Orphan          =>

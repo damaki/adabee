@@ -26,11 +26,9 @@ is
       Status        : out Status_Code)
    with
      Global =>
-       (In_Out   => AdaBee.Crypto.Crypto_Engine,
-        Proof_In => AdaBee.Crypto.Crypto_Engine_Power_State),
+       (In_Out   => AdaBee.Crypto.Crypto_Engine),
      Pre    =>
-       AdaBee.Crypto.Crypto_Engine_Enabled
-       and then Frames.Headers.Decoder_Model.Is_MHR_Valid (Frame)
+       Frames.Headers.Decoder_Model.Is_MHR_Valid (Frame)
        and then
          Frame'Length
          >= Frames.Headers.Encoder_Model.MHR_Length_Excluding_IEs (MHR)

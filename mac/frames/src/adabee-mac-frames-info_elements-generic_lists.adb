@@ -176,6 +176,35 @@ package body AdaBee.MAC.Frames.Info_Elements.Generic_Lists is
       end;
    end Append_IE_Inplace_With_Context;
 
+   ------------------
+   -- Copy_IE_List --
+   ------------------
+
+   procedure Copy_IE_List (Source : Byte_Array; Target : out Byte_Array) is
+   begin
+      Target := Source;
+
+      Lemma_IE_List_Length_Implies_Terminated (Source, Source'First);
+
+      Lemma_Valid_IE_List_Preserved
+        (Source, Target, Source'First, Target'First);
+
+      Lemma_IE_List_Length_Preserved
+        (Source, Target, Source'First, Target'First);
+
+      Lemma_IE_Count_Preserved
+        (Source, Target, Source'First, Target'First);
+
+      Lemma_Reachable_IE_Headers_Shifted
+        (Source, Target, Source'First, Target'First);
+
+      Lemma_Reachable_IE_Content_Shifted
+        (Source, Target, Source'First, Target'First);
+
+      Lemma_Model_Shifted
+        (Source, Target, Source'First, Target'First);
+   end Copy_IE_List;
+
    ----------------------------------
    -- Filter_And_Transform_IE_List --
    ----------------------------------

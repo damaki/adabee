@@ -425,6 +425,30 @@ is
    --  @param Last_IE The index of the last IE in the IE list. This is valid
    --    only when Result = Success.
 
+   procedure Copy_IE_List (Source : Byte_Array; Target : out Byte_Array)
+   with
+     Inline,
+     Pre  => Source'Length = Target'Length and then Valid_IE_List (Source),
+     Post =>
+       Target = Source
+       and then Valid_IE_List (Target)
+       and then IE_List_Length (Target) = IE_List_Length (Source)
+       and then
+         IE_Count (Target, Target'First) = IE_Count (Source, Source'First)
+       and then
+         (declare
+            Source_Model : constant V.Sequence := Model (Source);
+            Target_Model : constant V.Sequence := Model (Target);
+          begin
+            (for all I in Target_Model =>
+               IE_Header (Target, V.Get (Target_Model, I))
+               = IE_Header (Source, V.Get (Source_Model, I))
+               and then
+                 IE_Content (Target, V.Get (Target_Model, I))
+                 = IE_Content (Source, V.Get (Source_Model, I))));
+   --  Copy an IE list from one buffer to another, with proof that the IE list
+   --  is preserved.
+
    procedure Append_IE
      (Buffer : in out Byte_Array; Length : in out Natural; IE : Byte_Array)
    with

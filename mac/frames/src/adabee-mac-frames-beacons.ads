@@ -7,11 +7,17 @@ with Ada.Unchecked_Conversion;
 with System;
 
 with AdaBee.MAC.Frames.Headers;
+with AdaBee.MAC.Frames.Info_Elements.Headers;
 
 package AdaBee.MAC.Frames.Beacons
-  with Pure, SPARK_Mode, Always_Terminates
+  with Elaborate_Body, SPARK_Mode, Always_Terminates
 is
    use type AdaBee.MAC.Frames.Headers.Short_Address_Field;
+
+   Min_Legacy_Beacon_Frame_Payload_Length : constant := 4;
+   --  Minimum possible length, in bytes, of a legacy (frame version 0b00 or
+   --  0b01) Beacon's Frame Payload field to hold the superframe spec,
+   --  GTS info, and pending addresses.
 
    ------------------------------
    -- Superframe Specification --
@@ -19,31 +25,8 @@ is
 
    --  Ref. 7.3.1.4 of IEEE 802.15.4-2024
 
-   type Superframe_Specification_Field is record
-      Beacon_Order       : Beacon_Order_Number;
-      Superframe_Order   : Superframe_Order_Number;
-      Final_CAP_Slot     : Slot_Number;
-      BLE                : Boolean;
-      Reserved           : Bit;
-      PAN_Coordinator    : Boolean;
-      Association_Permit : Boolean;
-   end record
-   with
-     Size                 => 16,
-     Alignment            => 1,
-     Bit_Order            => System.Low_Order_First,
-     Scalar_Storage_Order => System.Low_Order_First;
-
-   for Superframe_Specification_Field use
-     record
-       Beacon_Order       at 0 range 0 .. 3;
-       Superframe_Order   at 0 range 4 .. 7;
-       Final_CAP_Slot     at 0 range 8 .. 11;
-       BLE                at 0 range 12 .. 12;
-       Reserved           at 0 range 13 .. 13;
-       PAN_Coordinator    at 0 range 14 .. 14;
-       Association_Permit at 0 range 15 .. 15;
-     end record;
+   subtype Superframe_Specification_Field is
+     AdaBee.MAC.Frames.Info_Elements.Headers.Superframe_Specification_Field;
 
    Superframe_Specification_Length : constant := 2;
    --  Length of the Superframe Specification field in bytes
@@ -368,7 +351,8 @@ is
           and then
             Length
             = Pending_Address_Encoded_Length
-                (Spec.Nb_Pending_Short_Addrs, Spec.Nb_Pending_Extended_Addrs));
+                (Spec.Nb_Pending_Short_Addrs, Spec.Nb_Pending_Extended_Addrs)
+          and then Length <= Buffer'Length);
 
    --------------------
    -- Beacon Payload --
@@ -391,5 +375,52 @@ is
    --  that use frame version IEEE_802_15_4_2003 or IEEE_802_15_4_2006.
    --
    --  Ref. IEEE 802.15.4-2024 Section 7.3.1
+
+   ---------------------
+   -- Beacon Decoders --
+   ---------------------
+
+   procedure Decode_Legacy_Beacon_Info
+     (Frame_Payload              : Byte_Array;
+      Superframe_Spec            : out Superframe_Specification_Field;
+      GTS_Spec                   : out GTS_Specification_Field;
+      Pending_Address_Spec       : out Pending_Address_Spec_Field;
+      Pending_Short_Addresses    : out Pending_Short_Address_List;
+      Pending_Extended_Addresses : out Pending_Extended_Address_List;
+      Beacon_Payload_First       : out Positive;
+      Beacon_Payload_Last        : out Natural;
+      Result                     : out Status_Code)
+   with
+     Relaxed_Initialization =>
+       (Superframe_Spec,
+        GTS_Spec,
+        Pending_Address_Spec,
+        Pending_Short_Addresses,
+        Pending_Extended_Addresses),
+     Pre                    =>
+       Pending_Short_Addresses'First = Pending_Address_Index'First
+       and then Pending_Short_Addresses'Last = Pending_Address_Index'Last
+       and then Pending_Extended_Addresses'First = Pending_Address_Index'First
+       and then Pending_Extended_Addresses'Last = Pending_Address_Index'Last,
+     Post                   =>
+       (if Result = Success
+        then
+          Superframe_Spec'Initialized
+          and then GTS_Spec'Initialized
+          and then Pending_Address_Spec'Initialized
+          and then Pending_Short_Addresses'Initialized
+          and then Pending_Extended_Addresses'Initialized
+          and then
+            Frame_Payload'Length >= Min_Legacy_Beacon_Frame_Payload_Length)
+       and then
+         (if Beacon_Payload_First <= Beacon_Payload_Last
+          then
+            Beacon_Payload_First in Frame_Payload'Range
+            and then Beacon_Payload_Last in Frame_Payload'Range);
+   --  Decode the beacon information from the Frame Payload field of a legacy
+   --  Beacon frame (frame version 0b00 or 0b01).
+   --
+   --  Frame_Payload is the slice of the received Beacon frame that contains
+   --  the Frame Payload field.
 
 end AdaBee.MAC.Frames.Beacons;

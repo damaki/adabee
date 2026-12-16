@@ -3,6 +3,8 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 --
+pragma SPARK_Mode (Off);
+
 with Ada.Interrupts.Names;
 with Ada.Unchecked_Conversion;
 with System;
@@ -21,9 +23,7 @@ with AdaBee.BSP.Conversions; use AdaBee.BSP.Conversions;
 with AdaBee.BSP.HFCLK_Control;
 with AdaBee.PHY.PPI_Scheduler;
 
-package body AdaBee.PHY
-  with SPARK_Mode => Off
-is
+package body AdaBee.PHY is
    use Interfaces;
 
    subtype Supported_RF_Channel_Number is RF_Channel_Number range 11 .. 26;

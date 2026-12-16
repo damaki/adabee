@@ -127,7 +127,10 @@ private
    is (case Current_State (FSM) is
          when Idle          => AdaBee.PHY.Current_State = Off,
          when Exiting_Sleep => AdaBee.PHY.Current_State = Exiting_Sleep,
-         when Scan_Active   => AdaBee.PHY.Current_State in ED_Scan_Active);
+         when Scan_Active   =>
+           (case Scan_FSM.Current_Scan_Type (FSM.Scan_Machine) is
+              when ED      => AdaBee.PHY.Current_State in ED_Scan_Active,
+              when Passive => AdaBee.PHY.Current_State = Receiving));
 
    ----------------------------------------
    -- Valid_PHY_Operation_Complete_State --
@@ -139,6 +142,7 @@ private
          when Exiting_Sleep => AdaBee.PHY.Current_State = Idle,
          when Scan_Active   =>
            (case Scan_FSM.Current_Scan_Type (FSM.Scan_Machine) is
-              when ED => AdaBee.PHY.Current_State = ED_Scan_Complete));
+              when ED      => AdaBee.PHY.Current_State = ED_Scan_Complete,
+              when Passive => AdaBee.PHY.Current_State = Rx_Complete));
 
 end AdaBee.MAC.MLME.MLME_FSM;

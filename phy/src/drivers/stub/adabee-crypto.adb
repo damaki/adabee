@@ -8,33 +8,6 @@ package body AdaBee.Crypto
   with SPARK_Mode => Off
 is
 
-   Enabled_Flag : Boolean := False;
-
-   ---------------------------
-   -- Crypto_Engine_Enabled --
-   ---------------------------
-
-   function Crypto_Engine_Enabled return Boolean
-   is (Enabled_Flag);
-
-   ------------
-   -- Enable --
-   ------------
-
-   procedure Enable is
-   begin
-      Enabled_Flag := True;
-   end Enable;
-
-   -------------
-   -- Disable --
-   -------------
-
-   procedure Disable is
-   begin
-      Enabled_Flag := False;
-   end Disable;
-
    ----------------
    -- Import_Key --
    ----------------

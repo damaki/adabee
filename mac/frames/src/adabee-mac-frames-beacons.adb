@@ -3,7 +3,6 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 --
---
 
 package body AdaBee.MAC.Frames.Beacons
   with SPARK_Mode
@@ -287,10 +286,6 @@ is
       Beacon_Payload_First : out Positive;
       Beacon_Payload_Last  : out Natural)
    is
-      Min_Frame_Payload_Length : constant := 4;
-      --  Minimum possible length of a Beacon's Frame Payload field to hold
-      --  the superframe spec, GTS info, and pending addresses.
-
       Pos    : Positive;
       Offset : Natural;
 
@@ -298,7 +293,7 @@ is
       Pending_Addr_Spec : Pending_Address_Spec_Field;
 
    begin
-      if Frame_Payload'Length < Min_Frame_Payload_Length then
+      if Frame_Payload'Length < Min_Legacy_Beacon_Frame_Payload_Length then
          Beacon_Payload_First := 1;
          Beacon_Payload_Last := 0;
 
@@ -345,5 +340,79 @@ is
 
       end if;
    end Get_Legacy_Beacon_Payload_Range;
+
+   -------------------------------
+   -- Decode_Legacy_Beacon_Info --
+   -------------------------------
+
+   procedure Decode_Legacy_Beacon_Info
+     (Frame_Payload              : Byte_Array;
+      Superframe_Spec            : out Superframe_Specification_Field;
+      GTS_Spec                   : out GTS_Specification_Field;
+      Pending_Address_Spec       : out Pending_Address_Spec_Field;
+      Pending_Short_Addresses    : out Pending_Short_Address_List;
+      Pending_Extended_Addresses : out Pending_Extended_Address_List;
+      Beacon_Payload_First       : out Positive;
+      Beacon_Payload_Last        : out Natural;
+      Result                     : out Status_Code)
+   is
+      Pos    : Integer := Frame_Payload'First;
+      Length : Natural;
+   begin
+      if Frame_Payload'Length < Min_Legacy_Beacon_Frame_Payload_Length then
+         Result := Malformed_Frame;
+         Beacon_Payload_First := 1;
+         Beacon_Payload_Last := 0;
+         return;
+      end if;
+
+      --  Decode superframe spec
+
+      Superframe_Spec :=
+        From_Bytes
+          (Frame_Payload (Pos .. Pos + (Superframe_Specification_Length - 1)));
+      Pos := Pos + Superframe_Specification_Length;
+
+      --  Decode GTS spec
+
+      GTS_Spec := From_Bytes (Frame_Payload (Pos));
+
+      Length := GTS_Info_Encoded_Length (GTS_Spec.GTS_Descriptor_Count);
+
+      --  Decode pending addresses
+
+      if Frame_Payload'Length < Superframe_Specification_Length + Length + 1
+      then
+         Result := Malformed_Frame;
+         Beacon_Payload_First := 1;
+         Beacon_Payload_Last := 0;
+         return;
+      end if;
+
+      Pos := Pos + Length;
+
+      Decode_Pending_Address_Field
+        (Buffer             => Frame_Payload (Pos .. Frame_Payload'Last),
+         Length             => Length,
+         Status             => Result,
+         Spec               => Pending_Address_Spec,
+         Short_Addresses    => Pending_Short_Addresses,
+         Extended_Addresses => Pending_Extended_Addresses);
+
+      --  Determine position of the Beacon Payload (if present)
+
+      if Result = Success then
+         if Length = (Frame_Payload'Last - Pos) + 1 then
+            Beacon_Payload_First := 1;
+            Beacon_Payload_Last := 0;
+         else
+            Beacon_Payload_First := Pos + Length;
+            Beacon_Payload_Last := Frame_Payload'Last;
+         end if;
+      else
+         Beacon_Payload_First := 1;
+         Beacon_Payload_Last := 0;
+      end if;
+   end Decode_Legacy_Beacon_Info;
 
 end AdaBee.MAC.Frames.Beacons;

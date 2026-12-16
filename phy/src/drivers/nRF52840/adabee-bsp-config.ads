@@ -33,7 +33,7 @@ package AdaBee.BSP.Config with SPARK_Mode is
    PPI_Scheduler_TIMER_Interrupt : constant Ada.Interrupts.Interrupt_ID :=
                                    Ada.Interrupts.Names.TIMER3_Interrupt;
 
-   PPI_Scheduler_PPI_CH_Idx : constant := 15;
+   PPI_Scheduler_PPI_CH_Idx : constant := 13;
 
    ---------------------
    -- Radio Resources --

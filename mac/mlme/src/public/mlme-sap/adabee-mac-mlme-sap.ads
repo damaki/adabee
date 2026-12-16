@@ -60,124 +60,228 @@ is
 
    type Beacon_Type_Kind is (Beacon, Enhanced_Beacon);
 
-   Max_Beacon_Payload_Size : constant :=
+   Max_Beacon_Frame_Payload_Size : constant :=
      AdaBee.PHY_Constants.Max_PHY_Packet_Size
      - (AdaBee.MAC.Frames.Min_MHR_Length + AdaBee.MAC.Frames.FCS_Length);
 
-   type PAN_Descriptor_Type is record
-      Coord_PAN_ID : MAC.Frames.Headers.PAN_ID_Field := 0;
+   subtype PAN_Descriptor_Payload_Length_Number is
+     Natural range 0 .. Max_Beacon_Frame_Payload_Size;
+
+   type PAN_Descriptor_Type
+     (Beacon_Type : Beacon_Type_Kind := Beacon_Type_Kind'First)
+   is record
+      Coord_PAN_ID : MAC.Frames.Headers.PAN_ID_Field;
       --  The PAN ID of the coordinator as specified in the received beacon
       --  frame.
 
-      Coord_Address : MAC.Frames.Headers.Variant_Address := (others => <>);
+      Coord_Address : MAC.Frames.Headers.Variant_Address;
       --  The address of the coordinator as specified in the beacon frame.
 
-      Channel_Number : PHY.RF_Channel_Number := 0;
+      Channel_Number : PHY.RF_Channel_Number;
       --  The RF channel number on which the beacon was received.
 
-      Link_Quality : PHY.LQI_Number := 0;
+      Link_Quality : PHY.LQI_Number;
       --  The LQI at which the network beacon was received.
 
-      Superframe_Spec : MAC.Frames.Beacons.Superframe_Specification_Field :=
-        (Beacon_Order       => 0,
-         Superframe_Order   => 0,
-         Final_CAP_Slot     => 0,
-         BLE                => False,
-         Reserved           => 0,
-         PAN_Coordinator    => False,
-         Association_Permit => False);
-      --  The superframe specification as specified in the received beacon
-      --  frame.
-
-      Timestamp : Time_Units.Time := 0.0;
+      Timestamp : Time_Units.Time;
       --  The absolute time at which the beacon frame was received.
 
-      Beacon_Type : Beacon_Type_Kind := Beacon_Type_Kind'First;
-      --  Indicates whether a beacon or enhanced beacon was received.
-
-      GTS_Permit : Boolean := False;
-      --  True if the beacon is from the PAN coordinator that is accepting
-      --  GTS requests.
-
       Security_Params :
-        AdaBee.MAC.MLME.Security_Types.Security_Parameter_Descriptor :=
-          (others => <>);
+        AdaBee.MAC.MLME.Security_Types.Security_Parameter_Descriptor;
       --  The security parameters of the received beacon frame.
 
-      Security_Status : Status_Code := Unsupported_Security;
+      Security_Status : Status_Code;
       --  Success if there was no error in the security processing of the
       --  received beacon frame. Any other value indicates an error in the
       --  security processing.
 
-      Payload : Byte_Array (1 .. Max_Beacon_Payload_Size) := [others => 0];
+      Payload : Byte_Array (1 .. Max_Beacon_Frame_Payload_Size);
       --  Stores the variable-length HeaderIeList, PayloadIeList, and
-      --  BeaconPayload fields
+      --  BeaconPayload fields.
+      --
+      --  The format of this buffer is:
+      --
+      --  Payload'First                                        Payload'Last
+      --     |                                                         |
+      --     V                                                         V
+      --     +--------------+---------------+---------------+----------+
+      --     | HeaderIeList | PayloadIeList | BeaconPayload | <unused> |
+      --     +--------------+---------------+---------------+----------+
+      --     |<------------>|<------------->|<------------->|
+      --           (a)             (b)             (c)
+      --
+      --  Where:
+      --    The length of (a) is stored in Header_IEs_Length
+      --    The length of (b) is stored in Payload_IEs_Length
+      --    The length of (c) is stored in Beacon_Payload_Length
 
-      Header_IEs_First : Bits_8 := 0;
-      --  Index of the first byte in Payload of the header IE list.
+      Header_IEs_Length : PAN_Descriptor_Payload_Length_Number;
+      --  The length of the HeaderIeList part of the Payload buffer.
 
-      Header_IEs_Last : Bits_8 := 0;
-      --  Index of the last byte in Payload of the header IE list.
-      --  This is less than Header_IEs_First when the header IE list is empty.
+      Payload_IEs_Length : PAN_Descriptor_Payload_Length_Number;
+      --  The length of the PayloadIeList part of the Payload buffer.
 
-      Payload_IEs_First : Bits_8 := 0;
-      --  Index of the first byte in Payload of the payload IE list.
-
-      Payload_IEs_Last : Bits_8 := 0;
-      --  Index of the last byte in Payload of the payload IE list.
-      --  This is less than Payload_IEs_First when the payload IE list is
-      --  empty.
-
-      Beacon_Payload_First : Bits_8 := 0;
-      --  Index of the first byte in Payload of the Beacon Payload.
-
-      Beacon_Payload_Last : Bits_8 := 0;
-      --  Index of the last byte in Payload of the Beacon Payload.
-      --  This is less than Beacon_Payload_First when the Beacon Payload is
-      --  empty.
+      Beacon_Payload_Length : PAN_Descriptor_Payload_Length_Number;
+      --  The length of the BeaconPayload part of the Payload buffer.
 
       --  Extra info, not defined in IEEE 802.15.4-2024
 
-      RSSI : PHY.RF_Power_dBm := 0;
+      RSSI : PHY.RF_Power_dBm;
       --  The received signal strength of the received beacon.
+
+      case Beacon_Type is
+         when Beacon =>
+            --  For legacy beacons, the following fields are extracted from
+            --  the Frame Payload field.
+
+            Superframe_Spec :
+              MAC.Frames.Beacons.Superframe_Specification_Field;
+            --  The superframe specification as specified in the received
+            --  beacon frame.
+
+            GTS_Permit : Boolean;
+            --  True if the beacon is from the PAN coordinator that is
+            --  accepting GTS requests.
+
+            Pending_Address_Spec :
+              MAC.Frames.Beacons.Pending_Address_Spec_Field;
+
+            Pending_Short_Addresses :
+              MAC.Frames.Beacons.Pending_Short_Address_List
+                (MAC.Frames.Beacons.Pending_Address_Index);
+
+            Pending_Extended_Addresses :
+              MAC.Frames.Beacons.Pending_Extended_Address_List
+                (MAC.Frames.Beacons.Pending_Address_Index);
+
+         when Enhanced_Beacon =>
+            --  For enhanced beacons, the superframe information is conveyed
+            --  in the header IE lists.
+            null;
+      end case;
    end record;
 
+   Default_PAN_Descriptor : constant PAN_Descriptor_Type :=
+     (Beacon_Type           => Enhanced_Beacon,
+      Coord_PAN_ID          => 0,
+      Coord_Address         => (Mode => Not_Present),
+      Channel_Number        => PHY.RF_Channel_Number'First,
+      Link_Quality          => 0,
+      Timestamp             => 0.0,
+      Security_Params       => (others => <>),
+      Security_Status       => Status_Code'First,
+      Payload               => [others => 0],
+      Header_IEs_Length     => 0,
+      Payload_IEs_Length    => 0,
+      Beacon_Payload_Length => 0,
+      RSSI                  => 0);
+   --  A PAN descriptor with default values
+
+   function Header_IEs_First
+     (Desc : PAN_Descriptor_Type with Unreferenced) return Positive
+   is (1);
+   --  Index in the PAN Descriptor's Payload buffer of the first byte of the
+   --  HeaderIeList.
+
+   function Header_IEs_Last (Desc : PAN_Descriptor_Type) return Natural
+   is (Desc.Header_IEs_Length);
+   --  Index in the PAN Descriptor's Payload buffer of the last byte of the
+   --  HeaderIeList.
+
+   function Payload_IEs_First (Desc : PAN_Descriptor_Type) return Positive
+   is (Header_IEs_Last (Desc) + 1);
+   --  Index in the PAN Descriptor's Payload buffer of the first byte of the
+   --  PayloadIeList.
+
+   function Payload_IEs_Last (Desc : PAN_Descriptor_Type) return Natural
+   is (Payload_IEs_First (Desc) + Desc.Payload_IEs_Length - 1);
+   --  Index in the PAN Descriptor's Payload buffer of the last byte of the
+   --  PayloadIeList.
+
+   function Beacon_Payload_First (Desc : PAN_Descriptor_Type) return Positive
+   is (Payload_IEs_Last (Desc) + 1);
+   --  Index in the PAN Descriptor's Payload buffer of the first byte of the
+   --  BeaconPayload.
+
+   function Beacon_Payload_Last (Desc : PAN_Descriptor_Type) return Natural
+   is (Beacon_Payload_First (Desc) + Desc.Beacon_Payload_Length - 1);
+   --  Index in the PAN Descriptor's Payload buffer of the last byte of the
+   --  BeaconPayload.
+
+   function Is_Header_IEs_Valid
+     (Payload : Byte_Array; F, L : Natural) return Boolean
+   is (Frames.Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
+         (Payload (F .. L)))
+   with Ghost, Pre => F in Payload'Range and then L in Payload'Range;
+   --  The slice of Payload in the range F .. L is a valid IE list.
+
    function Is_Valid_PAN_Descriptor (Desc : PAN_Descriptor_Type) return Boolean
-   is (
+   is ((Desc.Header_IEs_Length
+        + Desc.Payload_IEs_Length
+        + Desc.Beacon_Payload_Length
+        <= Desc.Payload'Length)
+
+       --  IE lists are only present in Enhanced Beacon frames
+       and then
+         (if Desc.Beacon_Type /= Enhanced_Beacon
+          then Desc.Header_IEs_Length = 0 and then Desc.Payload_IEs_Length = 0)
+
        --  If header IEs are present, then the slice of Payload in the range
        --  Header_IEs_First .. Header_IEs_Last contains a valid header IE list.
-       (if Desc.Header_IEs_First <= Desc.Header_IEs_Last
-        then
-          Natural (Desc.Header_IEs_First) in Desc.Payload'Range
-          and then Natural (Desc.Header_IEs_Last) in Desc.Payload'Range
-          and then
+       and then
+         (if Desc.Header_IEs_Length > 0
+          then
             Frames.Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
-              (Desc.Payload
-                 (Natural (Desc.Header_IEs_First)
-                  .. Natural (Desc.Header_IEs_Last))))
+              (Desc.Payload (1 .. Desc.Header_IEs_Length)))
 
        --  If payload IEs are present, then the slice of Payload in the range
        --  Payload_IEs_First .. Payload_IEs_Last contains a valid payload IE
        --  list.
        and then
-         (if Desc.Payload_IEs_First <= Desc.Payload_IEs_Last
+         (if Desc.Payload_IEs_Length > 0
           then
-            Natural (Desc.Payload_IEs_First) in Desc.Payload'Range
-            and then Natural (Desc.Payload_IEs_Last) in Desc.Payload'Range
-            and then
-              Frames.Info_Elements.Payloads.Payload_And_Nested_IE_Lists_Valid
-                (Desc.Payload
-                   (Natural (Desc.Payload_IEs_First)
-                    .. Natural (Desc.Payload_IEs_Last))))
-
-       --  Beacon_Payload_First .. Beacon_Payload_Last is a valid slice of
-       --  the Payload buffer.
-       and then
-         (if Desc.Beacon_Payload_First <= Desc.Beacon_Payload_Last
-          then
-            Natural (Desc.Beacon_Payload_First) in Desc.Payload'Range
-            and then Natural (Desc.Beacon_Payload_Last) in Desc.Payload'Range))
+            Frames.Info_Elements.Payloads.Payload_And_Nested_IE_Lists_Valid
+              (Desc.Payload
+                 (Payload_IEs_First (Desc) .. Payload_IEs_Last (Desc)))))
    with Ghost;
+
+   procedure Lemma_Valid_PAN_Descriptor
+     (RI_Desc : PAN_Descriptor_Type; Desc : PAN_Descriptor_Type)
+   with
+     Ghost,
+     Relaxed_Initialization => RI_Desc,
+     Pre                    =>
+       RI_Desc'Initialized
+
+       and then Desc = RI_Desc
+
+       and then
+         (RI_Desc.Header_IEs_Length
+          + RI_Desc.Payload_IEs_Length
+          + RI_Desc.Beacon_Payload_Length
+          <= RI_Desc.Payload'Length)
+
+       and then
+         (if RI_Desc.Beacon_Type /= Enhanced_Beacon
+          then
+            RI_Desc.Header_IEs_Length = 0
+            and then RI_Desc.Payload_IEs_Length = 0)
+
+       and then
+         (if RI_Desc.Header_IEs_Length > 0
+          then
+            Frames.Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
+              (RI_Desc.Payload (1 .. RI_Desc.Header_IEs_Length)))
+
+       and then
+         (if RI_Desc.Payload_IEs_Length > 0
+          then
+            Frames.Info_Elements.Payloads.Payload_And_Nested_IE_Lists_Valid
+              (RI_Desc.Payload
+                 (Payload_IEs_First (RI_Desc) .. Payload_IEs_Last (RI_Desc)))),
+     Post                   => Is_Valid_PAN_Descriptor (Desc);
+   --  Lemma to help prove Is_Valid_PAN_Descriptor for an instance of
+   --  PAN_Descriptor_Type that uses Relaxed_Initialization.
 
    -----------------------
    -- MLME-SCAN.request --
@@ -261,7 +365,7 @@ is
                   PAN_Descriptor_List :
                     MLME_SCAN_Cfm_PAN_Descriptors
                       (1 .. MLME_SCAN_Cfm_PAN_Descriptors_Length'Last) :=
-                      [others => <>];
+                      [others => Default_PAN_Descriptor];
                   --  List of PAN descriptors, one for each beacon found during
                   --  the scan if macAutoRequest is set to True.
 
@@ -950,7 +1054,7 @@ is
    -----------------------------------
 
    type MLME_BEACON_NOTIFY_Ind_Type is record
-      PAN_Descriptor  : PAN_Descriptor_Type := (others => <>);
+      PAN_Descriptor  : PAN_Descriptor_Type := Default_PAN_Descriptor;
       Sequence_Number : AdaBee.MAC.Frames.Headers.Variant_Sequence_Number :=
         (Suppression => Suppressed);
    end record;
@@ -960,8 +1064,11 @@ is
    is (
        --  The sequence number is always present in beacon frames.
        --  Enhanced beacon frames can have their sequence number suppressed.
-       if Ind.PAN_Descriptor.Beacon_Type = Beacon
-       then Ind.Sequence_Number.Suppression = Not_Suppressed);
+       (if Ind.PAN_Descriptor.Beacon_Type = Beacon
+        then Ind.Sequence_Number.Suppression = Not_Suppressed)
+
+       and then Is_Valid_PAN_Descriptor (Ind.PAN_Descriptor))
+   with Ghost;
 
    ----------------------
    -- MLME Indications --
@@ -982,7 +1089,8 @@ is
    function Valid_Indication (Ind : MLME_Indication_Type) return Boolean
    is (case Ind.Kind is
          when MLME_BEACON_NOTIFY_Ind =>
-           Is_Valid_BEACON_NOTIFY_Ind (Ind.BEACON_NOTIFY));
+           Is_Valid_BEACON_NOTIFY_Ind (Ind.BEACON_NOTIFY))
+   with Ghost;
 
    function Requires_Response
      (Ind : MLME_Indication_Type with Unreferenced) return Boolean

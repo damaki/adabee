@@ -45,8 +45,7 @@ is
       Frame_Payload_Last : Natural;
       --  Index of the last byte of the Frame Payload in the frame buffer.
       --  This is < Frame_Payload_First when the Frame Payload is empty.
-   end record
-   with Predicate => Payload_IEs_Last <= MAC_Payload_Last;
+   end record;
    --  Stores the first/last indices that mark the positions of the following
    --  fields in the frame (See Figure 7-1 of IEEE 802.15.4-2024):
    --   * header IEs

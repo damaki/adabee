@@ -6,6 +6,7 @@
 with AdaBee.MAC.MLME.SAP.Requests;
 with AdaBee.PHY;
 
+private with AdaBee.MAC.MLME.Beacon_Scan;
 private with AdaBee.MAC.MLME.ED_Scan;
 
 --  This package implements the logic for channel scanning as defined in
@@ -44,7 +45,7 @@ is
    --  The set of types for the state machine
 
    subtype Supported_Scan_Types is AdaBee.MAC.MLME.SAP.Scan_Type_Kind
-   with Static_Predicate => Supported_Scan_Types in ED;
+   with Static_Predicate => Supported_Scan_Types in ED | Passive;
    --  The set of scan types that are supported in this implementation
 
    ------------------------
@@ -112,7 +113,11 @@ is
           and then
             (if Current_State (FSM) = Idle
              then AdaBee.PHY.Current_State = Old_PHY_State
-             else AdaBee.PHY.Current_State = ED_Scan_Active));
+             else
+               (case SAP.Scan_Type_Kind (Current_Scan_Type (FSM)) is
+                  when ED      => AdaBee.PHY.Current_State = ED_Scan_Active,
+                  when Passive => AdaBee.PHY.Current_State = Receiving,
+                  when others  => raise Program_Error)));
 
    procedure Cancel_Scan (FSM : in out Machine)
    with
@@ -135,14 +140,19 @@ is
        Current_State (FSM) = Scan_Active
        and then
          (case SAP.Scan_Type_Kind (Current_Scan_Type (FSM)) is
-            when ED     => AdaBee.PHY.Current_State = ED_Scan_Complete,
-            when others => raise Program_Error),
+            when ED      => AdaBee.PHY.Current_State = ED_Scan_Complete,
+            when Passive => AdaBee.PHY.Current_State = Rx_Complete,
+            when others  => raise Program_Error),
 
      Post              =>
        (case Current_State (FSM) is
           when Idle         => AdaBee.PHY.Current_State = Idle,
           when Scan_Pending => False,
-          when Scan_Active  => AdaBee.PHY.Current_State = ED_Scan_Active);
+          when Scan_Active  =>
+            (case SAP.Scan_Type_Kind (Current_Scan_Type (FSM)) is
+               when ED      => AdaBee.PHY.Current_State = ED_Scan_Active,
+               when Passive => AdaBee.PHY.Current_State = Receiving,
+               when others  => raise Program_Error));
    --  Notify the state machine that the PHY has emitted the
    --  `Operation_Complete` event.
 
@@ -172,9 +182,10 @@ private
    -------------
 
    type Machine is limited record
-      Handle  : AdaBee.MAC.MLME.SAP.Requests.Service_Handle;
-      ED_Scan : AdaBee.MAC.MLME.ED_Scan.Scan_State;
-      Pending : Boolean := False;
+      Handle      : AdaBee.MAC.MLME.SAP.Requests.Service_Handle;
+      ED_Scan     : AdaBee.MAC.MLME.ED_Scan.Scan_State;
+      Beacon_Scan : AdaBee.MAC.MLME.Beacon_Scan.Scan_State;
+      Pending     : Boolean := False;
    end record
    with
      Type_Invariant =>
@@ -192,7 +203,14 @@ private
           and then
             (if Pending
              then not SAP.Requests.Confirm_Written (Handle)
-             else AdaBee.MAC.MLME.ED_Scan.Is_Valid (ED_Scan, Handle)));
+             else
+               (case SAP.Requests.Request_Reference (Handle).all.SCAN.Scan_Type
+                is
+                  when ED      =>
+                    AdaBee.MAC.MLME.ED_Scan.Is_Valid (ED_Scan, Handle),
+                  when Passive =>
+                    AdaBee.MAC.MLME.Beacon_Scan.Is_Valid (Beacon_Scan, Handle),
+                  when others  => raise Program_Error)));
 
    -------------------
    -- Current_State --
@@ -223,6 +241,7 @@ private
          when Idle | Scan_Pending => True,
          when Scan_Active         =>
            (case Current_Scan_Type (FSM) is
-              when ED => AdaBee.PHY.Current_State = ED_Scan_Active));
+              when ED      => AdaBee.PHY.Current_State = ED_Scan_Active,
+              when Passive => AdaBee.PHY.Current_State = Receiving));
 
 end AdaBee.MAC.MLME.Scan_FSM;

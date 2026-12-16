@@ -11,16 +11,12 @@ with Interfaces;
 package AdaBee.Crypto
   with
     SPARK_Mode,
-    Abstract_State    =>
+    Abstract_State =>
       ((Crypto_Engine with
-        External => (Async_Readers, Async_Writers, Effective_Writes)),
+        External => (Async_Readers, Async_Writers, Effective_Writes))
       --  Models the internal state of the crypto engine.
-
-      Crypto_Engine_Power_State
-      --  Models whether the crypto engine has been enabled
       ),
-    Initializes       => (Crypto_Engine, Crypto_Engine_Power_State),
-    Initial_Condition => not Crypto_Engine_Enabled
+    Initializes    => Crypto_Engine
 is
 
    type Status_Code is
@@ -73,29 +69,6 @@ is
    is (if First_1 <= Last_1 and then First_2 <= Last_2
        then Last_1 < First_2 or else Last_2 < First_1);
    --  True if ranges First_1 .. Last_1 and First_2 .. Last_2 do not overlap
-
-   --------------------------
-   -- API State Management --
-   --------------------------
-
-   function Crypto_Engine_Enabled return Boolean
-   with Global => (Input => Crypto_Engine_Power_State);
-   --  Returns True if the crypto engine is currently enabled, or False
-   --  otherwise.
-
-   procedure Enable
-   with
-     Global => (In_Out => Crypto_Engine, Output => Crypto_Engine_Power_State),
-     Pre    => not Crypto_Engine_Enabled,
-     Post   => Crypto_Engine_Enabled;
-   --  Enable (power up) the crypto engine
-
-   procedure Disable
-   with
-     Global => (In_Out => Crypto_Engine, Output => Crypto_Engine_Power_State),
-     Pre    => Crypto_Engine_Enabled,
-     Post   => not Crypto_Engine_Enabled;
-   --  Disable (power down) the crypto engine
 
    --------------------
    -- Key Management --
@@ -161,8 +134,7 @@ is
       Status          : out Status_Code)
    with
      Relaxed_Initialization => Buffer,
-     Global                 =>
-       (In_Out => Crypto_Engine, Proof_In => Crypto_Engine_Power_State),
+     Global                 => (In_Out => Crypto_Engine),
      --!format off
      Depends                =>
        ((Buffer, Status)
@@ -187,10 +159,7 @@ is
             Plaintext_Last)),
      --!format on
      Pre                    =>
-       Crypto_Engine_Enabled
-
-         --  A non-empty Auth_Data or Payload buffer (or both) must be given.
-       and then
+       --  A non-empty Auth_Data or Payload buffer (or both) must be given.
          (Auth_Data_First <= Auth_Data_Last
           or else Plaintext_First <= Plaintext_Last)
 
@@ -212,7 +181,7 @@ is
        and then
          Buffer (Plaintext_First .. Plaintext_Last)'Initialized
 
-       --  The MIC must be a valid length
+         --  The MIC must be a valid length
        and then (MIC_Last - MIC_First) + 1 in MIC_Length_Number
 
        --  The auth data, plaintext, and MIC ranges cannot overlap
@@ -277,8 +246,7 @@ is
       MIC_Last         : Natural;
       Status           : out Status_Code)
    with
-     Global  =>
-       (In_Out => Crypto_Engine, Proof_In => Crypto_Engine_Power_State),
+     Global  => (In_Out => Crypto_Engine),
      --!format off
      Depends =>
        ((Buffer, Status)
@@ -303,12 +271,9 @@ is
             Ciphertext_Last)),
      --!format on
      Pre     =>
-       Crypto_Engine_Enabled
-
        --  A non-empty Auth_Data or Payload buffer (or both) must be given.
-       and then
-         (Auth_Data_First <= Auth_Data_Last
-          or else Ciphertext_First <= Ciphertext_Last)
+       (Auth_Data_First <= Auth_Data_Last
+        or else Ciphertext_First <= Ciphertext_Last)
 
        --  Non-empty ranges must be within bounds of Buffer
        and then
