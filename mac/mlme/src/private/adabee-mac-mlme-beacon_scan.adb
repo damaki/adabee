@@ -789,7 +789,8 @@ is
          return Boolean
       is (Is_Valid_SCAN_Req (Request)
           and then SAP.Valid_Confirm (Request, Confirm)
-          and then Confirm.SCAN.Status = No_Beacon);
+          and then Confirm.SCAN.Status = No_Beacon)
+      with Ghost;
 
       procedure Write_SCAN_Cfm
         (Request : SAP.MLME_Request_Type; Confirm : out SAP.MLME_Confirm_Type)

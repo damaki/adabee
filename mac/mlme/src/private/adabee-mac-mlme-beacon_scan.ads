@@ -45,14 +45,14 @@ is
    function Is_Valid_SCAN_Req_And_Cfm
      (Request : SAP.MLME_Request_Type; Confirm : SAP.MLME_Confirm_Type)
       return Boolean
-   with Global => null;
+   with Ghost, Global => null;
    --  Returns True if the `Request` is an MLME-SCAN.request primitive with the
    --  ScanType set to one of the supported scan types, and `Confirm` contains
    --  a valid MLME-SCAN.confirm primitive for the request.
 
    function Is_Valid_SCAN_Req_And_Cfm
      (Handle : AdaBee.MAC.MLME.SAP.Requests.Service_Handle) return Boolean
-   with Global => null;
+   with Ghost, Global => null;
 
    type Scan_State is private;
 

@@ -164,7 +164,8 @@ is
          return Boolean
       is (Is_Valid_ED_SCAN_Req (Request)
           and then SAP.Valid_Confirm (Request, Confirm)
-          and then Confirm.SCAN.Status = Success);
+          and then Confirm.SCAN.Status = Success)
+      with Ghost;
 
       procedure Write_ED_SCAN_Cfm
         (Request : SAP.MLME_Request_Type; Confirm : out SAP.MLME_Confirm_Type)
@@ -207,7 +208,8 @@ is
       is (Is_Valid_ED_SCAN_Req_And_Cfm (Request, Confirm)
           and then AdaBee.PHY.Current_State = ED_Scan_Complete
           and then Request.SCAN.Scan_Channels (Scan.Current_Channel)
-          and then Request.SCAN.Scan_Duration > 0);
+          and then Request.SCAN.Scan_Duration > 0)
+      with Ghost;
 
       procedure Update_ED_SCAN_Cfm
         (Request : SAP.MLME_Request_Type;

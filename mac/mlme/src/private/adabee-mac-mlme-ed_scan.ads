@@ -42,13 +42,13 @@ is
    function Is_Valid_ED_SCAN_Req_And_Cfm
      (Request : SAP.MLME_Request_Type; Confirm : SAP.MLME_Confirm_Type)
       return Boolean
-   with Global => null;
+   with Ghost, Global => null;
    --  Returns True if the `Request` is an MLME-SCAN.request
    --  primitive with the ScanType set to ED (Energy Detection).
 
    function Is_Valid_ED_SCAN_Req_And_Cfm
      (Handle : AdaBee.MAC.MLME.SAP.Requests.Service_Handle) return Boolean
-   with Global => null;
+   with Ghost, Global => null;
 
    type Scan_State is private;
 

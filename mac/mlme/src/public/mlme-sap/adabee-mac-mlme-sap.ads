@@ -395,7 +395,16 @@ is
           then
             (for all Ch in PHY.RF_Channel_Number =>
                (if Confirm.Unscanned_Channels (Ch)
-                then Request.Scan_Channels (Ch)))));
+                then Request.Scan_Channels (Ch))))
+
+       and then
+         (if Confirm.Scan_Type in Passive | Active | Enhanced_Active
+          then
+            --  Each entry in the PAN descriptor list is a valid PAN descriptor
+            (for all Item of
+               Confirm.PAN_Descriptor_List (1 .. Confirm.Nb_PAN_Descriptors) =>
+               Is_Valid_PAN_Descriptor (Item))))
+   with Ghost;
 
    ----------------------
    -- MLME-SET.request --
@@ -985,7 +994,8 @@ is
            Confirm.Kind = MLME_GET_Cfm
            and then Is_Valid_GET_Cfm (Request.GET, Confirm.GET),
 
-         when MLME_RESET_Req => Confirm.Kind = MLME_RESET_Cfm);
+         when MLME_RESET_Req => Confirm.Kind = MLME_RESET_Cfm)
+   with Ghost;
 
    -------------------------
    --  MLME Request Kinds --
