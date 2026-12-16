@@ -125,7 +125,7 @@ private
 
    function Valid_PHY_Active_State (FSM : Machine) return Boolean
    is (case Current_State (FSM) is
-         when Idle          => AdaBee.PHY.Current_State = Off,
+         when Idle          => AdaBee.PHY.Current_State in Off | Sleeping,
          when Exiting_Sleep => AdaBee.PHY.Current_State = Exiting_Sleep,
          when Scan_Active   =>
            (case Scan_FSM.Current_Scan_Type (FSM.Scan_Machine) is

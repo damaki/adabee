@@ -22,7 +22,11 @@ is
         and then Scan_FSM.Current_State (FSM.Scan_Machine) = Scan_Pending
       then
          FSM.State := Exiting_Sleep;
-         AdaBee.PHY.Turn_On;
+
+         if AdaBee.PHY.Current_State = Off then
+            AdaBee.PHY.Turn_On;
+         end if;
+
          AdaBee.PHY.Exit_Sleep;
       end if;
    end Notify_SCAN_Req;
@@ -65,13 +69,11 @@ is
 
             AdaBee.PHY.Wait_For_Event (AdaBee.PHY.Operation_Complete);
             AdaBee.PHY.Enter_Sleep;
-            AdaBee.PHY.Turn_Off;
 
          when Scan_Active   =>
             Scan_FSM.Cancel_Scan (FSM.Scan_Machine);
 
             AdaBee.PHY.Enter_Sleep;
-            AdaBee.PHY.Turn_Off;
 
       end case;
 
@@ -104,7 +106,6 @@ is
             if Scan_FSM.Current_State (FSM.Scan_Machine) = Idle then
                FSM.State := Idle;
                AdaBee.PHY.Enter_Sleep;
-               AdaBee.PHY.Turn_Off;
             end if;
 
          when Scan_Active   =>
@@ -115,7 +116,6 @@ is
             if Scan_FSM.Current_State (FSM.Scan_Machine) = Idle then
                FSM.State := Idle;
                AdaBee.PHY.Enter_Sleep;
-               AdaBee.PHY.Turn_Off;
             end if;
       end case;
 
