@@ -17,7 +17,7 @@ proof of:
 
 ## License
 
-Apache-2.0 WITH LLVM-exception
+Apache-2.0
 
 ## Supported Targets
 
@@ -64,6 +64,7 @@ The MAC layer a work in progress. It currently provides:
    * MLME-SCAN for performing channel scanning.
    * MLME-SET for setting MAC PIB attributes.
    * MLME-GET for getting MAC PIB attributes.
+   * MLME-RESET to reset the MAC layer.
 
 The MLME-SAP is implemented using [LibSAP](https://github.com/damaki/libsap).
 

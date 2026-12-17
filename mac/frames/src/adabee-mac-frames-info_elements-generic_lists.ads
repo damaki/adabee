@@ -1,7 +1,7 @@
 --
 --  Copyright 2026 (C) Daniel King
 --
---  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+--  SPDX-License-Identifier: Apache-2.0
 --
 
 with SPARK.Big_Integers;

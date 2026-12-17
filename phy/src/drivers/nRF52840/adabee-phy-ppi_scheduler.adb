@@ -1,7 +1,7 @@
 --
 --  Copyright 2026 (C) Daniel King
 --
---  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+--  SPDX-License-Identifier: Apache-2.0
 --
 with NRF52840.PPI;           use NRF52840.PPI;
 with AdaBee.BSP.Conversions; use AdaBee.BSP.Conversions;

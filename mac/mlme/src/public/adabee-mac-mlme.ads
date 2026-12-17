@@ -1,7 +1,7 @@
 --
 --  Copyright 2026 (C) Daniel King
 --
---  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+--  SPDX-License-Identifier: Apache-2.0
 --
 pragma Profile (Jorvik);
 pragma Partition_Elaboration_Policy (Sequential);

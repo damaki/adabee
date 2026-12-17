@@ -1,7 +1,7 @@
 --
 --  Copyright 2026 (C) Daniel King
 --
---  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+--  SPDX-License-Identifier: Apache-2.0
 --
 procedure AdaBee.MAC.MLME.SAP.Wait_For_Confirm
   (Handle  : in out Requests.Confirm_Handle;

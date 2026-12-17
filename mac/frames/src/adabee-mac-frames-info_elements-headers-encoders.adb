@@ -1,7 +1,7 @@
 --
 --  Copyright 2026 (C) Daniel King
 --
---  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+--  SPDX-License-Identifier: Apache-2.0
 --
 
 package body AdaBee.MAC.Frames.Info_Elements.Headers.Encoders
