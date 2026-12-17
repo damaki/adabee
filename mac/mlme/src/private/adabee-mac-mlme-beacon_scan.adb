@@ -27,6 +27,8 @@ package body AdaBee.MAC.MLME.Beacon_Scan
 is
 
    use type AdaBee.PHY.Filter_Array;
+   use type AdaBee.MAC.Frames.Headers.PAN_ID_Field;
+   use type AdaBee.MAC.Frames.Headers.Variant_Address;
    use all type AdaBee.MAC.MLME.SAP.MLME_Confirm_Kind;
    use all type AdaBee.MAC.MLME.SAP.Beacon_Type_Kind;
    use all type AdaBee.MAC.Frames.Headers.Frame_Type_Field;
@@ -175,7 +177,10 @@ is
        PAN_Descriptor'Initialized
        and then
          (if Status = Success
-          then SAP.Is_Valid_PAN_Descriptor (PAN_Descriptor));
+          then
+            SAP.Is_Valid_PAN_Descriptor (PAN_Descriptor)
+            and then PAN_Descriptor.Coord_PAN_ID = MHR.Source_PAN_ID.PAN_ID
+            and then PAN_Descriptor.Coord_Address = MHR.Source_Address);
    --  Build a PAN Descriptor from the content of a received Beacon frame.
 
    procedure Copy_Beacon_IEs_And_Payload
@@ -329,6 +334,49 @@ is
                       (Rx_Frame
                          (Layout.MAC_Payload_First
                           .. Layout.Payload_IEs_Last))));
+
+   procedure Lemma_PAN_Descriptor_List_Append
+     (PAN_Descriptor_List : SAP.PAN_Descriptor_Array;
+      Nb_PAN_Descriptors  : Natural)
+   with
+     Ghost,
+     Pre  =>
+       Nb_PAN_Descriptors < PAN_Descriptor_List'Length
+       and then PAN_Descriptor_List'First = 1
+       and then
+         (for all Item of PAN_Descriptor_List (1 .. Nb_PAN_Descriptors) =>
+            SAP.Is_Valid_PAN_Descriptor (Item))
+       and then
+         SAP.Is_Valid_PAN_Descriptor
+           (PAN_Descriptor_List (Nb_PAN_Descriptors + 1))
+       and then
+         (for all I in 1 .. Nb_PAN_Descriptors =>
+            (for all J in 1 .. Nb_PAN_Descriptors =>
+               (if PAN_Descriptor_List (I).Coord_PAN_ID
+                  = PAN_Descriptor_List (J).Coord_PAN_ID
+                  and then
+                    PAN_Descriptor_List (I).Coord_Address
+                    = PAN_Descriptor_List (J).Coord_Address
+                then I = J)))
+       and then
+         (for all I in 1 .. Nb_PAN_Descriptors =>
+            PAN_Descriptor_List (I).Coord_PAN_ID
+            /= PAN_Descriptor_List (Nb_PAN_Descriptors + 1).Coord_PAN_ID
+            or else
+              PAN_Descriptor_List (I).Coord_Address
+              /= PAN_Descriptor_List (Nb_PAN_Descriptors + 1).Coord_Address),
+     Post =>
+       (for all Item of PAN_Descriptor_List (1 .. Nb_PAN_Descriptors + 1) =>
+          SAP.Is_Valid_PAN_Descriptor (Item))
+       and then
+         (for all I in 1 .. Nb_PAN_Descriptors + 1 =>
+            (for all J in 1 .. Nb_PAN_Descriptors + 1 =>
+               (if PAN_Descriptor_List (I).Coord_PAN_ID
+                  = PAN_Descriptor_List (J).Coord_PAN_ID
+                  and then
+                    PAN_Descriptor_List (I).Coord_Address
+                    = PAN_Descriptor_List (J).Coord_Address
+                then I = J)));
 
    ----------------
    -- Begin_Scan --
@@ -876,7 +924,15 @@ is
         (Request : SAP.MLME_Request_Type;
          Confirm : in out SAP.MLME_Confirm_Type)
       is
-         pragma Unreferenced (Request);
+         pragma
+           Annotate
+             (GNATprove,
+              Hide_Info,
+              "Expression_Function_Body",
+              SAP.Is_Valid_PAN_Descriptor);
+
+         Confirm_Old : constant SAP.MLME_Confirm_Type := Confirm
+         with Ghost;
 
          MHR : AdaBee.MAC.Frames.Headers.MAC_Header
          with Relaxed_Initialization;
@@ -893,6 +949,8 @@ is
 
       begin
 
+         pragma Assert (SAP.Is_Valid_SCAN_Cfm (Request.SCAN, Confirm.SCAN));
+
          AdaBee.MAC.Frames.Headers.Decoders.Decode_MHR
            (Buffer            => Rx_Frame,
             MHR               => MHR,
@@ -903,7 +961,10 @@ is
             Has_Payload_IEs   => Has_Payload_IEs,
             Result            => Status);
 
-         if Status /= Success or else MHR.Frame_Type /= Beacon then
+         if Status /= Success
+           or else MHR.Frame_Type /= Beacon
+           or else not MHR.Source_PAN_ID.Present
+         then
             return;
          end if;
 
@@ -963,6 +1024,32 @@ is
                        "this statement is never reached",
                        Reason => "Conditionally compiled code");
 
+                  --  Prevent duplicate beacons in the PAN descriptor list
+
+                  for I in 1 .. Confirm.SCAN.Nb_PAN_Descriptors loop
+                     pragma
+                       Loop_Invariant
+                         (for all J in 1 .. I - 1 =>
+                            Confirm.SCAN.PAN_Descriptor_List (J).Coord_PAN_ID
+                            /= MHR.Source_PAN_ID.PAN_ID
+                            or else
+                              Confirm.SCAN.PAN_Descriptor_List (J)
+                                .Coord_Address
+                              /= MHR.Source_Address);
+
+                     if Confirm.SCAN.PAN_Descriptor_List (I).Coord_PAN_ID
+                       = MHR.Source_PAN_ID.PAN_ID
+                       and then
+                         Confirm.SCAN.PAN_Descriptor_List (I).Coord_Address
+                         = MHR.Source_Address
+                     then
+                        return;
+                     end if;
+                  end loop;
+
+                  --  Add the beacon to the PAN descriptor list, if there is
+                  --  space for it.
+
                   if Confirm.SCAN.Nb_PAN_Descriptors
                     < Confirm.SCAN.PAN_Descriptor_List'Last
                   then
@@ -979,13 +1066,35 @@ is
                              + Increment_Amount),
                         Status          => Status);
 
+                     SAP.Lemma_Valid_PAN_Descriptors_Preserved
+                       (Confirm_Old.SCAN.PAN_Descriptor_List
+                          (1 .. Confirm_Old.SCAN.Nb_PAN_Descriptors),
+                        Confirm.SCAN.PAN_Descriptor_List
+                          (1 .. Confirm.SCAN.Nb_PAN_Descriptors));
+
                      if Status = Success then
+                        Lemma_PAN_Descriptor_List_Append
+                          (Confirm.SCAN.PAN_Descriptor_List,
+                           Confirm.SCAN.Nb_PAN_Descriptors);
+
                         Confirm.SCAN.Nb_PAN_Descriptors :=
                           Confirm.SCAN.Nb_PAN_Descriptors + Increment_Amount;
 
                         Confirm.SCAN.Status := Success;
+
+                        pragma
+                          Assert
+                            (SAP.Is_Valid_SCAN_Cfm
+                               (Request.SCAN, Confirm.SCAN));
+                     else
+                        pragma
+                          Assert
+                            (SAP.Is_Valid_SCAN_Cfm
+                               (Request.SCAN, Confirm.SCAN));
                      end if;
                   else
+                     --  The PAN descriptor list is full
+
                      Confirm.SCAN.Status := Limit_Reached;
                   end if;
                end if;
@@ -1205,5 +1314,16 @@ is
          Start_Passive_Scan_On_Current_Channel (Scan, Handle);
       end if;
    end Start_Scan_On_Next_Channel;
+
+   --------------------------------------
+   -- Lemma_PAN_Descriptor_List_Append --
+   --------------------------------------
+
+   procedure Lemma_PAN_Descriptor_List_Append
+     (PAN_Descriptor_List : SAP.PAN_Descriptor_Array;
+      Nb_PAN_Descriptors  : Natural) is
+   begin
+      null;
+   end Lemma_PAN_Descriptor_List_Append;
 
 end AdaBee.MAC.MLME.Beacon_Scan;

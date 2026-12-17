@@ -338,7 +338,7 @@ is
    --  Represents the number of PAN Descriptors in the PanDescriptorList field
    --  of a MLME-SCAN.confirm primitive.
 
-   type MLME_SCAN_Cfm_PAN_Descriptors is
+   type PAN_Descriptor_Array is
      array (Positive range <>) of PAN_Descriptor_Type;
    --  Array of PAN Descriptors
 
@@ -363,7 +363,7 @@ is
 
                when Active | Passive | Enhanced_Active =>
                   PAN_Descriptor_List :
-                    MLME_SCAN_Cfm_PAN_Descriptors
+                    PAN_Descriptor_Array
                       (1 .. MLME_SCAN_Cfm_PAN_Descriptors_Length'Last) :=
                       [others => Default_PAN_Descriptor];
                   --  List of PAN descriptors, one for each beacon found during
@@ -403,8 +403,35 @@ is
             --  Each entry in the PAN descriptor list is a valid PAN descriptor
             (for all Item of
                Confirm.PAN_Descriptor_List (1 .. Confirm.Nb_PAN_Descriptors) =>
-               Is_Valid_PAN_Descriptor (Item))))
+               Is_Valid_PAN_Descriptor (Item))
+
+            --  All entries in the PAN descriptor list contain unique beacons
+            --  (different PAN ID or source addresses).
+            --
+            --  Ref. IEEE 802.15.4-2024 Section 6.4.1.2
+            and then
+              (for all I in 1 .. Confirm.Nb_PAN_Descriptors =>
+                 (for all J in 1 .. Confirm.Nb_PAN_Descriptors =>
+                    (if Confirm.PAN_Descriptor_List (I).Coord_PAN_ID
+                       = Confirm.PAN_Descriptor_List (J).Coord_PAN_ID
+                       and then
+                         Confirm.PAN_Descriptor_List (I).Coord_Address
+                         = Confirm.PAN_Descriptor_List (J).Coord_Address
+                     then I = J)))))
    with Ghost;
+
+   procedure Lemma_Valid_PAN_Descriptors_Preserved
+     (A, B : PAN_Descriptor_Array)
+   with
+     Ghost,
+     Pre  =>
+       A'First = B'First
+       and then A'Last = B'Last
+       and then A = B
+       and then (for all Item of A => Is_Valid_PAN_Descriptor (Item)),
+     Post => (for all Item of B => Is_Valid_PAN_Descriptor (Item));
+   --  Lemma to prove that the Is_Valid_PAN_Descriptor property is preserved
+   --  for two equal arrays of PAN descriptors.
 
    ----------------------
    -- MLME-SET.request --
