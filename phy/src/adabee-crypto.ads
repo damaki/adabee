@@ -160,8 +160,8 @@ is
      --!format on
      Pre                    =>
        --  A non-empty Auth_Data or Payload buffer (or both) must be given.
-         (Auth_Data_First <= Auth_Data_Last
-          or else Plaintext_First <= Plaintext_Last)
+       (Auth_Data_First <= Auth_Data_Last
+        or else Plaintext_First <= Plaintext_Last)
 
        --  Non-empty ranges must be within bounds of Buffer
        and then
@@ -209,7 +209,7 @@ is
    --
    --  @param Nonce The 13-byte AEAD nonce to use.
    --
-   --  @param Buffer The buffer containing the data to authenticate and encrypt.
+   --  @param Buffer The buffer containing the data to authenticate and encrypt
    --
    --  @param Auth_Data_First Index in Buffer of the first byte of the data to
    --     be authenticated, but not encrypted.
