@@ -6,9 +6,11 @@
 
 with AdaBee.MAC.MLME.PIB;
 with AdaBee.MAC.MLME.Metrics;
+with AdaBee.MAC.MLME.RNG;
 
 pragma Unreferenced (AdaBee.MAC.MLME.PIB);
 pragma Unreferenced (AdaBee.MAC.MLME.Metrics);
+pragma Unreferenced (AdaBee.MAC.MLME.RNG);
 
 package body AdaBee.MAC.MLME
   with
@@ -23,7 +25,8 @@ package body AdaBee.MAC.MLME
           AdaBee.MAC.MLME.Metrics.MAC_Security_Failure,
           AdaBee.MAC.MLME.Metrics.MAC_Duplicate_Frame_Count,
           AdaBee.MAC.MLME.Metrics.MAC_Rx_Success_Count,
-          AdaBee.MAC.MLME.Metrics.MAC_Nack_Count))
+          AdaBee.MAC.MLME.Metrics.MAC_Nack_Count),
+       MLME_RNG            => AdaBee.MAC.MLME.RNG.RNG_State)
 is
 
    procedure Dummy is null;
