@@ -1,0 +1,37 @@
+name = "passive_scan_nrf52840"
+description = "AdaBee example demonstrating a passive scan using the MLME-SCAN service"
+version = "0.1.0-dev"
+
+authors = ["Daniel King"]
+maintainers = ["Daniel King <damaki.gh@gmail.com>"]
+maintainers-logins = ["damaki"]
+licenses = "Apache-2.0"
+website = ""
+tags = []
+
+executables = ["passive_scan_nrf52840"]
+
+[build-switches]
+"*".ada_version = "Ada2022"
+release.runtime_checks = "None"
+
+[gpr-set-externals]
+SPARKLIB_MODE = "light"
+
+[[depends-on]]
+adabee_mlme = "*"
+light_tasking_nrf52840 = "^16.1.0"
+
+[[pins]]
+adabee_mlme = { path = "../../../mac/mlme" }
+
+[configuration.values]
+adabee_phy.Driver = "nRF52840"
+
+# Allow up to 5 beacons to be saved in the MLME-SCAN.confirm primitive
+adabee_mlme.MLME_SCAN_Cfm_Max_PAN_Descriptors = 5
+
+# Use Segger RTT to output the example's logging data
+# The J-Link RTT Viewer can be used to read the output from the nRF52840 DK
+light_tasking_nrf52840.Text_IO = "Segger_RTT"
+light_tasking_nrf52840.Text_IO_RTT_Mode = "Block_When_Full"
