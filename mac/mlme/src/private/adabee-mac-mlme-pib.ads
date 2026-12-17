@@ -4,9 +4,9 @@
 --  SPDX-License-Identifier: Apache-2.0
 --
 with AdaBee.MAC.Frames.Headers;
-
 with AdaBee.MAC.MLME.SAP.Requests;
 with AdaBee.MAC.MLME.Security_Types;
+with AdaBee.PHY_Constants;
 
 with Adabee_Mlme_Config;
 
@@ -22,6 +22,7 @@ is
    use type AdaBee.MAC.Frames.Headers.Extended_Address_Field;
    use type AdaBee.MAC.Frames.Headers.Short_Address_Field;
    use type AdaBee.MAC.MLME.Security_Types.Sec_Device_List_Index;
+   use type AdaBee.PHY_Constants.Symbol_Count;
    use all type AdaBee.MAC.MLME.SAP.MLME_Request_Kind;
    use all type AdaBee.MAC.Frames.Headers.Security_Level_Field;
 
@@ -78,6 +79,8 @@ is
       MAC_Max_CSMA_Backoffs      : SAP.MAC_Max_CSMA_Backoffs_Range := 4;
       MAC_Max_Frame_Retries      : SAP.MAC_Max_Frame_Retries_Range := 3;
       MAC_Min_BE                 : SAP.MAC_Min_BE_Range := 3;
+      MAC_Unit_Backoff_Period    : SAP.MAC_Unit_Backoff_Period_Range :=
+        AdaBee.PHY_Constants.Turnaround_Time + AdaBee.PHY_Constants.CCA_Time;
       MAC_Rx_On_When_Idle        : Boolean := False;
       MAC_Auto_Request           : Boolean := True;
       MAC_Security_Enabled       : Boolean := False;

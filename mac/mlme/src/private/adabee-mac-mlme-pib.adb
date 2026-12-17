@@ -70,6 +70,9 @@ is
             when MAC_Max_CSMA_Backoffs               =>
                DB.MAC_Max_CSMA_Backoffs := Request.SET.Max_CSMA_Backoffs;
 
+            when MAC_Unit_Backoff_Period             =>
+               DB.MAC_Unit_Backoff_Period := Request.SET.Unit_Backoff_Period;
+
             when MAC_Short_Address                   =>
                DB.MAC_Short_Address := Request.SET.Short_Address;
 
@@ -196,6 +199,14 @@ is
                     (PIB_Attribute     => MAC_Max_CSMA_Backoffs,
                      Status            => Success,
                      Max_CSMA_Backoffs => DB.MAC_Max_CSMA_Backoffs));
+
+            when MAC_Unit_Backoff_Period             =>
+               Confirm :=
+                 (Kind => MLME_GET_Cfm,
+                  GET  =>
+                    (PIB_Attribute       => MAC_Unit_Backoff_Period,
+                     Status              => Success,
+                     Unit_Backoff_Period => DB.MAC_Unit_Backoff_Period));
 
             when MAC_Short_Address                   =>
                Confirm :=

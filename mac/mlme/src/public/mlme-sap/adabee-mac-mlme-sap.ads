@@ -48,6 +48,7 @@ is
    use type AdaBee.MAC.Frames.Headers.Variant_Address;
    use type AdaBee.MAC.MLME.Security_Types.Sec_Device_List_Index;
    use type AdaBee.MAC.MLME.Security_Types.Sec_Key_ID_Lookup_List_Index;
+   use type AdaBee.PHY_Constants.Symbol_Count;
    use all type AdaBee.MAC.Frames.Headers.Address_Mode_Field;
    use all type AdaBee.MAC.Frames.Headers.Seq_Number_Suppression_Field;
    use all type AdaBee.Crypto.Algorithm_Kind;
@@ -447,6 +448,7 @@ is
       MAC_Max_CSMA_Backoffs,
       MAC_Max_Frame_Retries,
       MAC_Min_BE,
+      MAC_Unit_Backoff_Period,
       MAC_PAN_ID,
       MAC_Rx_On_When_Idle,
       MAC_Security_Enabled,
@@ -480,6 +482,8 @@ is
    subtype MAC_Max_BE_Range is Natural range 3 .. 8;
    subtype MAC_Max_CSMA_Backoffs_Range is Natural range 0 .. 5;
    subtype MAC_Max_Frame_Retries_Range is Natural range 0 .. 7;
+   subtype MAC_Unit_Backoff_Period_Range is
+     AdaBee.PHY_Constants.Symbol_Count range 1 .. (2 ** 16) - 1;
 
    type List_Operation_Kind is (Insert, Remove);
 
@@ -595,6 +599,9 @@ is
 
          when MAC_Max_CSMA_Backoffs =>
             Max_CSMA_Backoffs : MAC_Max_CSMA_Backoffs_Range := 0;
+
+         when MAC_Unit_Backoff_Period =>
+            Unit_Backoff_Period : MAC_Unit_Backoff_Period_Range := 1;
 
          when MAC_Short_Address | MAC_Coord_Short_Address =>
             Short_Address : Frames.Headers.Short_Address_Field := 0;
@@ -755,6 +762,9 @@ is
 
                when MAC_Max_CSMA_Backoffs =>
                   Max_CSMA_Backoffs : MAC_Max_CSMA_Backoffs_Range := 0;
+
+               when MAC_Unit_Backoff_Period =>
+                  Unit_Backoff_Period : MAC_Unit_Backoff_Period_Range := 1;
 
                when MAC_Short_Address | MAC_Coord_Short_Address =>
                   Short_Address : Frames.Headers.Short_Address_Field := 0;
