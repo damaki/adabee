@@ -494,14 +494,9 @@ is
        and then
          (case Current_State is
             --  Operation_Complete and alarm events are never sent while the
-            --  PHY is off.
-            when Off               =>
-              (for some E in Filter'Range =>
-                 E
-                 not in Operation_Complete
-                      | Alarm_1_Triggered
-                      | Alarm_2_Triggered
-                 and then Filter (E)),
+            --  PHY is off, so the only allowed event to wait for is the
+            --  User_Event.
+            when Off               => Filter (User_Event),
 
             --  All events are accepted while the PHY is doing an active
             --  operation.
@@ -511,15 +506,17 @@ is
                | ED_Scan_Active
                | CCA_Scan_Active   => True,
 
-            --  Operation_Complete is never sent while the PHY is these states
+            --  Operation_Complete is never sent while the PHY is these states,
+            --  so must wait on any other event.
             when Sleeping
                | Idle
                | Tx_Complete
                | Rx_Complete
                | ED_Scan_Complete
                | CCA_Scan_Complete =>
-              (for some E in Filter'Range =>
-                 E /= Operation_Complete and then Filter (E))),
+              Filter (User_Event)
+              or Filter (Alarm_1_Triggered)
+              or Filter (Alarm_2_Triggered)),
      Post              => (for some E of Events => E),
      Contract_Cases    =>
        (Current_State = Off               =>
