@@ -4,6 +4,7 @@
 --  SPDX-License-Identifier: Apache-2.0
 --
 with AdaBee.MAC.MLME.SAP.Requests;
+with AdaBee.MAC.MLME.Unslotted_CSMA_CA;
 with AdaBee.PHY;
 
 private with AdaBee.MAC.MLME.Beacon_Scan;
@@ -45,7 +46,7 @@ is
    --  The set of types for the state machine
 
    subtype Supported_Scan_Types is AdaBee.MAC.MLME.SAP.Scan_Type_Kind
-   with Static_Predicate => Supported_Scan_Types in ED | Passive;
+   with Static_Predicate => Supported_Scan_Types in ED | Passive | Active;
    --  The set of scan types that are supported in this implementation
 
    ------------------------
@@ -65,9 +66,24 @@ is
    --  machine.
 
    function Valid_PHY_Active_State (FSM : Machine) return Boolean
-   with Ghost, Global => (Input => AdaBee.PHY.Radio_State);
+   with
+     Ghost,
+     Global =>
+       (Input =>
+          (AdaBee.PHY.Radio_State,
+           AdaBee.MAC.MLME.Unslotted_CSMA_CA.CSMA_CA_State));
    --  Returns True if the PHY is in the correct state for the current scan
    --  state machine state.
+
+   function Valid_PHY_Operation_Complete_State (FSM : Machine) return Boolean
+   with
+     Ghost,
+     Global =>
+       (Input =>
+          (AdaBee.PHY.Radio_State,
+           AdaBee.MAC.MLME.Unslotted_CSMA_CA.CSMA_CA_State));
+   --  Returns True if the PHY is in the correct state after the
+   --  Operation_Complete PHY event.
 
    procedure Notify_SCAN_Req
      (FSM    : in out Machine;
@@ -113,11 +129,7 @@ is
           and then
             (if Current_State (FSM) = Idle
              then AdaBee.PHY.Current_State = Old_PHY_State
-             else
-               (case SAP.Scan_Type_Kind (Current_Scan_Type (FSM)) is
-                  when ED      => AdaBee.PHY.Current_State = ED_Scan_Active,
-                  when Passive => AdaBee.PHY.Current_State = Receiving,
-                  when others  => raise Program_Error)));
+             else Valid_PHY_Active_State (FSM)));
 
    procedure Cancel_Scan (FSM : in out Machine)
    with
@@ -138,21 +150,12 @@ is
      Always_Terminates => False,
      Pre               =>
        Current_State (FSM) = Scan_Active
-       and then
-         (case SAP.Scan_Type_Kind (Current_Scan_Type (FSM)) is
-            when ED      => AdaBee.PHY.Current_State = ED_Scan_Complete,
-            when Passive => AdaBee.PHY.Current_State = Rx_Complete,
-            when others  => raise Program_Error),
-
+       and then Valid_PHY_Operation_Complete_State (FSM),
      Post              =>
        (case Current_State (FSM) is
           when Idle         => AdaBee.PHY.Current_State = Idle,
           when Scan_Pending => False,
-          when Scan_Active  =>
-            (case SAP.Scan_Type_Kind (Current_Scan_Type (FSM)) is
-               when ED      => AdaBee.PHY.Current_State = ED_Scan_Active,
-               when Passive => AdaBee.PHY.Current_State = Receiving,
-               when others  => raise Program_Error));
+          when Scan_Active  => Valid_PHY_Active_State (FSM));
    --  Notify the state machine that the PHY has emitted the
    --  `Operation_Complete` event.
 
@@ -206,11 +209,11 @@ private
              else
                (case SAP.Requests.Request_Reference (Handle).all.SCAN.Scan_Type
                 is
-                  when ED      =>
+                  when ED               =>
                     AdaBee.MAC.MLME.ED_Scan.Is_Valid (ED_Scan, Handle),
-                  when Passive =>
+                  when Passive | Active =>
                     AdaBee.MAC.MLME.Beacon_Scan.Is_Valid (Beacon_Scan, Handle),
-                  when others  => raise Program_Error)));
+                  when others           => raise Program_Error)));
 
    -------------------
    -- Current_State --
@@ -241,7 +244,23 @@ private
          when Idle | Scan_Pending => True,
          when Scan_Active         =>
            (case Current_Scan_Type (FSM) is
-              when ED      => AdaBee.PHY.Current_State = ED_Scan_Active,
-              when Passive => AdaBee.PHY.Current_State = Receiving));
+              when ED               =>
+                AdaBee.PHY.Current_State = ED_Scan_Active,
+              when Passive | Active =>
+                Beacon_Scan.Valid_PHY_Active_State (FSM.Handle)));
+
+   ----------------------------------------
+   -- Valid_PHY_Operation_Complete_State --
+   ----------------------------------------
+
+   function Valid_PHY_Operation_Complete_State (FSM : Machine) return Boolean
+   is (case Current_State (FSM) is
+         when Idle | Scan_Pending => False,
+         when Scan_Active         =>
+           (case Current_Scan_Type (FSM) is
+              when ED               =>
+                AdaBee.PHY.Current_State = ED_Scan_Complete,
+              when Passive | Active =>
+                Beacon_Scan.Valid_PHY_Operation_Complete_State (FSM.Handle)));
 
 end AdaBee.MAC.MLME.Scan_FSM;

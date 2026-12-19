@@ -70,7 +70,7 @@ is
          when ED      =>
             ED_Scan.Begin_ED_Scan (FSM.ED_Scan, FSM.Handle);
 
-         when Passive =>
+         when Passive | Active =>
             Beacon_Scan.Begin_Scan (FSM.Beacon_Scan, FSM.Handle);
 
          when others  =>
@@ -163,7 +163,7 @@ is
                when ED      =>
                   ED_Scan.Cancel_ED_Scan (FSM.Handle);
 
-               when Passive =>
+               when Passive | Active =>
                   Beacon_Scan.Cancel_Scan (FSM.Handle);
             end case;
       end case;
@@ -180,7 +180,7 @@ is
             AdaBee.MAC.MLME.ED_Scan.Notify_PHY_Operation_Complete
               (FSM.ED_Scan, FSM.Handle);
 
-         when Passive =>
+         when Passive | Active =>
             AdaBee.MAC.MLME.Beacon_Scan.Notify_PHY_Operation_Complete
               (FSM.Beacon_Scan, FSM.Handle);
 

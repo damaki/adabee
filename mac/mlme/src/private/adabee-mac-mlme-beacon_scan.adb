@@ -13,6 +13,7 @@ with AdaBee.MAC.Frames.Info_Elements.Headers;
 with AdaBee.MAC.Frames.Info_Elements.Payloads;
 with AdaBee.MAC.Frames.Layouts;
 with AdaBee.MAC.Frames.Payloads;
+with AdaBee.MAC.Frames.MAC_Commands.Beacon_Requests;
 with AdaBee.MAC.MLME.Metrics;
 with AdaBee.MAC.MLME.PIB;
 with AdaBee.MAC.MLME.SAP;
@@ -66,6 +67,37 @@ is
    --  MLME-BEACON-NOTIFY.indication primitive, depending on the value of
    --  the macAutoRequest PIB attribute.
 
+   procedure Mark_Current_Channel_Unscanned
+     (Scan   : Scan_State;
+      Handle : in out AdaBee.MAC.MLME.SAP.Requests.Service_Handle)
+   with
+     Global => null,
+     Pre    =>
+       Is_Valid (Scan, Handle) and then Current_Scan_Type (Handle) /= Passive,
+     Post   =>
+       Current_Scan_Type (Handle) = Current_Scan_Type (Handle)'Old
+       and then Is_Valid (Scan, Handle);
+   --  Update the MLME-SCAN.confirm primitive to mark the current channel as
+   --  unscanned.
+
+   procedure Schedule_Beacon_Request_Transmit
+   with
+     Global =>
+       (Input  =>
+          (AdaBee.MAC.MLME.Unslotted_CSMA_CA.CSMA_CA_State,
+           AdaBee.PHY.PIB_Attributes),
+        In_Out =>
+          (AdaBee.MAC.MLME.PIB.DB,
+           AdaBee.PHY.Radio_Device,
+           AdaBee.PHY.Radio_Clock,
+           AdaBee.PHY.Radio_State)),
+     Pre    =>
+       AdaBee.PHY.Current_State = Idle
+       and then Unslotted_CSMA_CA.Current_State = In_Progress,
+     Post   => AdaBee.PHY.Current_State = Transmitting;
+   --  Schedule a Beacon Request packet to be transmitted at the next earliest
+   --  time allowed by the CSMA-CA algorithm.
+
    procedure Start_Passive_Scan_On_Current_Channel
      (Scan   : in out Scan_State;
       Handle : AdaBee.MAC.MLME.SAP.Requests.Service_Handle)
@@ -79,11 +111,26 @@ is
        AdaBee.PHY.Current_State = Receiving
        and then AdaBee.PHY.Get_Receive_Filters = Beacon_Scan_Rx_Filters
        and then Scan.Current_Channel = Scan'Old.Current_Channel;
-   --  Starts a new scan on the PHY for the current channel
+   --  Starts a new passive scan on the PHY for the current channel
    --
    --  For a passive scan, this enables the PHY receiver on the current channel
    --  for the duration configured in the MLME-SCAN.request primitive stored
    --  in the `Handle`.
+
+   procedure Start_Active_Scan_On_Current_Channel (Scan : Scan_State)
+   with
+     Inline,
+     Pre  =>
+       AdaBee.PHY.Channel_Supported (Scan.Current_Channel)
+       and then AdaBee.PHY.Current_State = Idle,
+     Post =>
+       AdaBee.PHY.Current_State = Transmitting
+       and then Unslotted_CSMA_CA.Current_State = In_Progress;
+   --  Starts a new active scan on the PHY for the current channel
+   --
+   --  For a scan, this configures the PHY to the current channel, then
+   --  schedules the transmission of the Beacon Request frame using CSMA-CA
+   --  channel access.
 
    procedure Start_Scan_On_Next_Channel
      (Scan   : in out Scan_State;
@@ -104,7 +151,7 @@ is
           begin
             (if SAP.Requests.Is_Null (Handle)
              then AdaBee.PHY.Current_State = Old_PHY_State
-             else AdaBee.PHY.Current_State = Receiving));
+             else Valid_PHY_Active_State (Handle)));
    --  Searches for the next channel to scan, and initiates the scan on the PHY
    --  if one is found.
    --
@@ -350,14 +397,8 @@ is
          SAP.Is_Valid_PAN_Descriptor
            (PAN_Descriptor_List (Nb_PAN_Descriptors + 1))
        and then
-         (for all I in 1 .. Nb_PAN_Descriptors =>
-            (for all J in 1 .. Nb_PAN_Descriptors =>
-               (if PAN_Descriptor_List (I).Coord_PAN_ID
-                  = PAN_Descriptor_List (J).Coord_PAN_ID
-                  and then
-                    PAN_Descriptor_List (I).Coord_Address
-                    = PAN_Descriptor_List (J).Coord_Address
-                then I = J)))
+         SAP.Unique_PAN_Descriptors
+           (PAN_Descriptor_List (1 .. Nb_PAN_Descriptors))
        and then
          (for all I in 1 .. Nb_PAN_Descriptors =>
             PAN_Descriptor_List (I).Coord_PAN_ID
@@ -369,14 +410,8 @@ is
        (for all Item of PAN_Descriptor_List (1 .. Nb_PAN_Descriptors + 1) =>
           SAP.Is_Valid_PAN_Descriptor (Item))
        and then
-         (for all I in 1 .. Nb_PAN_Descriptors + 1 =>
-            (for all J in 1 .. Nb_PAN_Descriptors + 1 =>
-               (if PAN_Descriptor_List (I).Coord_PAN_ID
-                  = PAN_Descriptor_List (J).Coord_PAN_ID
-                  and then
-                    PAN_Descriptor_List (I).Coord_Address
-                    = PAN_Descriptor_List (J).Coord_Address
-                then I = J)));
+         SAP.Unique_PAN_Descriptors
+           (PAN_Descriptor_List (1 .. Nb_PAN_Descriptors + 1));
 
    ----------------
    -- Begin_Scan --
@@ -748,6 +783,78 @@ is
       end if;
    end Copy_Beacon_IEs_And_Payload;
 
+   ------------------------------------
+   -- Mark_Current_Channel_Unscanned --
+   ------------------------------------
+
+   procedure Mark_Current_Channel_Unscanned
+     (Scan   : Scan_State;
+      Handle : in out AdaBee.MAC.MLME.SAP.Requests.Service_Handle)
+   is
+
+      function Invariant
+        (Request : SAP.MLME_Request_Type; Confirm : SAP.MLME_Confirm_Type)
+         return Boolean
+      is (Is_Valid (Scan, Request, Confirm))
+      with Ghost, Global => (Input => Scan);
+
+      procedure Update_SCAN_Cfm
+        (Request : SAP.MLME_Request_Type;
+         Confirm : in out SAP.MLME_Confirm_Type)
+      with
+        Inline,
+        Always_Terminates => False,
+        Global            => (Input => Scan),
+        Pre               => Invariant (Request, Confirm),
+        Post              => Invariant (Request, Confirm);
+
+      ---------------------
+      -- Update_SCAN_Cfm --
+      ---------------------
+
+      procedure Update_SCAN_Cfm
+        (Request : SAP.MLME_Request_Type;
+         Confirm : in out SAP.MLME_Confirm_Type)
+      is
+         pragma Unreferenced (Request);
+      begin
+         Confirm.SCAN.Unscanned_Channels (Scan.Current_Channel) := True;
+      end Update_SCAN_Cfm;
+
+      procedure Update_Confirm is new
+        SAP.Requests.Update_Confirm
+          (Update        => Update_SCAN_Cfm,
+           Precondition  => Invariant,
+           Postcondition => Invariant);
+
+   begin
+      Update_Confirm (Handle);
+   end Mark_Current_Channel_Unscanned;
+
+   --------------------------------------
+   -- Schedule_Beacon_Request_Transmit --
+   --------------------------------------
+
+   procedure Schedule_Beacon_Request_Transmit is
+      Beacon_Request_Frame_Length : constant :=
+        Frames.MAC_Commands.Beacon_Requests.Beacon_Request_Frame_Length;
+
+      Frame : Byte_Array (1 .. Beacon_Request_Frame_Length)
+      with Relaxed_Initialization;
+
+   begin
+      AdaBee.MAC.Frames.MAC_Commands.Beacon_Requests.Build_Beacon_Request
+        (Frame, PIB.DB.MAC_DSN);
+
+      PIB.DB.MAC_DSN := PIB.DB.MAC_DSN + 1;
+
+      AdaBee.PHY.Transmit_Delayed
+        (Packet     => Frame,
+         Tx_Time    => Unslotted_CSMA_CA.Next_Earliest_Transmit_Time,
+         Ignore_CCA => False);
+
+   end Schedule_Beacon_Request_Transmit;
+
    -----------------
    -- Cancel_Scan --
    -----------------
@@ -787,42 +894,96 @@ is
      (Scan   : in out Scan_State;
       Handle : in out AdaBee.MAC.MLME.SAP.Requests.Service_Handle)
    is
+      use all type AdaBee.PHY.CCA_Result_Kind;
+
       Rx_Frame : Byte_Array (1 .. AdaBee.PHY_Constants.Max_PHY_Packet_Size)
       with Relaxed_Initialization;
 
-      Rx_Length   : AdaBee.PHY.Packet_Length_Number;
-      Rx_Metadata : AdaBee.PHY.Receive_Metadata;
+      Rx_Length      : AdaBee.PHY.Packet_Length_Number;
+      Rx_Metadata    : AdaBee.PHY.Receive_Metadata;
+      CCA_Result     : AdaBee.PHY.CCA_Result_Kind;
+      CSMA_CA_Failed : Boolean;
+
    begin
-      if AdaBee.PHY.Packet_Received then
+      case AdaBee.PHY.Current_State is
 
-         --  Re-enable the receiver ASAP to listen for another beacon while
-         --  this one is being processed.
+         when Rx_Complete =>
+            if AdaBee.PHY.Packet_Received then
 
-         AdaBee.PHY.Get_Received_Packet (Rx_Frame, Rx_Length, Rx_Metadata);
-         AdaBee.PHY.Go_Idle;
-         AdaBee.PHY.Receive_Now (Rx_End_Time => Scan.Rx_Window_End);
+               --  Re-enable the receiver ASAP to listen for another beacon
+               --  while this one is being processed.
 
-         if Rx_Length > 0 then
-            Process_Received_Packet
-              (Scan, Handle, Rx_Frame (1 .. Rx_Length), Rx_Metadata);
-         end if;
+               AdaBee.PHY.Get_Received_Packet
+                 (Rx_Frame, Rx_Length, Rx_Metadata);
+               AdaBee.PHY.Go_Idle;
+               AdaBee.PHY.Receive_Now (Rx_End_Time => Scan.Rx_Window_End);
 
-         --  The Rx_Frame is no longer needed, so its contents can be discarded
+               if Rx_Length > 0 then
+                  Process_Received_Packet
+                    (Scan, Handle, Rx_Frame (1 .. Rx_Length), Rx_Metadata);
+               end if;
 
-         pragma Unused (Rx_Frame);
+               --  The Rx_Frame is no longer needed, so its contents can be
+               --  discarded.
 
-      else
-         --  The end of the Rx window was reached, move to the next channel.
+               pragma Unused (Rx_Frame);
 
-         AdaBee.PHY.Go_Idle;
+            else
+               --  The end of the Rx window was reached, move to the next
+               --  channel.
 
-         if Scan.Current_Channel < AdaBee.PHY.RF_Channel_Number'Last then
-            Scan.Current_Channel := Scan.Current_Channel + 1;
-            Start_Scan_On_Next_Channel (Scan, Handle);
-         else
-            SAP.Requests.Send_Confirm (Handle);
-         end if;
-      end if;
+               AdaBee.PHY.Go_Idle;
+
+               if Scan.Current_Channel < AdaBee.PHY.RF_Channel_Number'Last then
+                  Scan.Current_Channel := Scan.Current_Channel + 1;
+                  Start_Scan_On_Next_Channel (Scan, Handle);
+               else
+                  SAP.Requests.Send_Confirm (Handle);
+               end if;
+            end if;
+
+         when Tx_Complete =>
+
+            AdaBee.PHY.Get_CCA_Result (CCA_Result);
+            AdaBee.PHY.Go_Idle;
+
+            if CCA_Result = Busy then
+               Unslotted_CSMA_CA.Report_CCA_Failure (CSMA_CA_Failed);
+
+               if CSMA_CA_Failed then
+
+                  --  The current channel could not be scanned, so skip it and
+                  --  move to the next one.
+
+                  Mark_Current_Channel_Unscanned (Scan, Handle);
+
+                  if Scan.Current_Channel < AdaBee.PHY.RF_Channel_Number'Last
+                  then
+                     Scan.Current_Channel := Scan.Current_Channel + 1;
+                     Start_Scan_On_Next_Channel (Scan, Handle);
+                  else
+                     SAP.Requests.Send_Confirm (Handle);
+                  end if;
+               else
+
+                  --  CCA reported a busy channel, but the CSMA-CA allows us
+                  --  to retry sending the Beacon Request.
+
+                  Schedule_Beacon_Request_Transmit;
+
+               end if;
+
+            else
+               --  CCA reported a clear channel, enable the receiver to listen
+               --  for beacons.
+
+               Start_Passive_Scan_On_Current_Channel (Scan, Handle);
+            end if;
+
+         when others      =>
+            pragma Assert (False); --  Unreachable
+
+      end case;
    end Notify_PHY_Operation_Complete;
 
    -------------------------
@@ -848,14 +1009,32 @@ is
         Post => Postcondition (Request, Confirm)
       is
       begin
-         Confirm :=
-           (Kind => MLME_SCAN_Cfm,
-            SCAN =>
-              (Scan_Type           => Passive,
-               Status              => No_Beacon,
-               Unscanned_Channels  => [others => False],
-               PAN_Descriptor_List => [others => SAP.Default_PAN_Descriptor],
-               Nb_PAN_Descriptors  => 0));
+         case Request.SCAN.Scan_Type is
+            when Passive =>
+               Confirm :=
+                 (Kind => MLME_SCAN_Cfm,
+                  SCAN =>
+                    (Scan_Type           => Passive,
+                     Status              => No_Beacon,
+                     Unscanned_Channels  => [others => False],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
+                     Nb_PAN_Descriptors  => 0));
+
+            when Active  =>
+               Confirm :=
+                 (Kind => MLME_SCAN_Cfm,
+                  SCAN =>
+                    (Scan_Type           => Active,
+                     Status              => No_Beacon,
+                     Unscanned_Channels  => [others => False],
+                     PAN_Descriptor_List =>
+                       [others => SAP.Default_PAN_Descriptor],
+                     Nb_PAN_Descriptors  => 0));
+
+            when others  =>
+               pragma Assert (False); --  Unreachable
+         end case;
       end Write_SCAN_Cfm;
 
       procedure Write_Confirm is new
@@ -1278,6 +1457,17 @@ is
       AdaBee.PHY.Receive_Now (Rx_End_Time => Scan.Rx_Window_End);
    end Start_Passive_Scan_On_Current_Channel;
 
+   ------------------------------------------
+   -- Start_Active_Scan_On_Current_Channel --
+   ------------------------------------------
+
+   procedure Start_Active_Scan_On_Current_Channel (Scan : Scan_State) is
+   begin
+      AdaBee.PHY.Set_Channel (Scan.Current_Channel);
+      Unslotted_CSMA_CA.Start_CSMA_CA;
+      Schedule_Beacon_Request_Transmit;
+   end Start_Active_Scan_On_Current_Channel;
+
    --------------------------------
    -- Start_Scan_On_Next_Channel --
    --------------------------------
@@ -1311,7 +1501,14 @@ is
 
       else
          Scan.Current_Channel := Next_Channel;
-         Start_Passive_Scan_On_Current_Channel (Scan, Handle);
+
+         case Current_Scan_Type (Handle) is
+            when Passive =>
+               Start_Passive_Scan_On_Current_Channel (Scan, Handle);
+
+            when Active  =>
+               Start_Active_Scan_On_Current_Channel (Scan);
+         end case;
       end if;
    end Start_Scan_On_Next_Channel;
 

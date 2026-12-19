@@ -381,6 +381,16 @@ is
       end case;
    end record;
 
+   function Unique_PAN_Descriptors (List : PAN_Descriptor_Array) return Boolean
+   is (for all I in List'Range =>
+         (for all J in List'Range =>
+            (if List (I).Coord_PAN_ID = List (J).Coord_PAN_ID
+               and then List (I).Coord_Address = List (J).Coord_Address
+             then I = J)))
+   with Ghost;
+   --  Returns True if and only if no two PAN descriptors in List have the same
+   --  source PAN ID and address.
+
    function Is_Valid_SCAN_Cfm
      (Request : MLME_SCAN_Req_Type; Confirm : MLME_SCAN_Cfm_Type)
       return Boolean
@@ -411,14 +421,9 @@ is
             --
             --  Ref. IEEE 802.15.4-2024 Section 6.4.1.2
             and then
-              (for all I in 1 .. Confirm.Nb_PAN_Descriptors =>
-                 (for all J in 1 .. Confirm.Nb_PAN_Descriptors =>
-                    (if Confirm.PAN_Descriptor_List (I).Coord_PAN_ID
-                       = Confirm.PAN_Descriptor_List (J).Coord_PAN_ID
-                       and then
-                         Confirm.PAN_Descriptor_List (I).Coord_Address
-                         = Confirm.PAN_Descriptor_List (J).Coord_Address
-                     then I = J)))))
+              Unique_PAN_Descriptors
+                (Confirm.PAN_Descriptor_List
+                   (1 .. Confirm.Nb_PAN_Descriptors))))
    with Ghost;
 
    procedure Lemma_Valid_PAN_Descriptors_Preserved
