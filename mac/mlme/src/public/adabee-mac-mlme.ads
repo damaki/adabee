@@ -6,6 +6,8 @@
 pragma Profile (Jorvik);
 pragma Partition_Elaboration_Policy (Sequential);
 
+private with AdaBee.Hardware_Entropy;
+
 --  This is the root package for the MAC Layer Management Entity (MLME).
 --
 --  The MLME provides the service interfaces to the next higher layer, and
@@ -24,18 +26,15 @@ package AdaBee.MAC.MLME
       MAC_Metrics,
       MLME_RNG,
       CSMA_CA_State),
-    Initializes    =>
-      (PIB_Attributes_Data, MAC_Metrics, MLME_RNG, CSMA_CA_State)
+    Initializes    => (PIB_Attributes_Data, MAC_Metrics, CSMA_CA_State)
 is
 
 private
 
-   procedure Dummy;
-   --  A dummy procedure to allow this package to have a body so that the
-   --  Refined_State can be specified for PIB_Attributes_Data.
-   --
-   --  Usually, using Elaborate_Body would allow this package to have a body,
-   --  but that introduces an elaboration circularity between this package and
-   --  AdaBee.MAC.MLME.PIB. So this dummy procedure is used as a workaround.
+   procedure Initialize_RNG
+   with
+     Global =>
+       (Output => MLME_RNG, In_Out => AdaBee.Hardware_Entropy.Entropy_Source);
+   --  Initialize the MLME_RNG abstract state
 
 end AdaBee.MAC.MLME;

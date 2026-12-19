@@ -11,7 +11,6 @@ with AdaBee.MAC.MLME.Unslotted_CSMA_CA;
 
 pragma Unreferenced (AdaBee.MAC.MLME.PIB);
 pragma Unreferenced (AdaBee.MAC.MLME.Metrics);
-pragma Unreferenced (AdaBee.MAC.MLME.RNG);
 pragma Unreferenced (AdaBee.MAC.MLME.Unslotted_CSMA_CA);
 
 package body AdaBee.MAC.MLME
@@ -32,6 +31,13 @@ package body AdaBee.MAC.MLME
        CSMA_CA_State       => AdaBee.MAC.MLME.Unslotted_CSMA_CA.CSMA_CA_State)
 is
 
-   procedure Dummy is null;
+   --------------------
+   -- Initialize_RNG --
+   --------------------
+
+   procedure Initialize_RNG is
+   begin
+      AdaBee.MAC.MLME.RNG.Initialize;
+   end Initialize_RNG;
 
 end AdaBee.MAC.MLME;

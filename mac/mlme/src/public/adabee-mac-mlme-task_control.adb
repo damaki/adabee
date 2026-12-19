@@ -5,6 +5,7 @@
 --
 with AdaBee.MAC.MLME.MLME_FSM;
 with AdaBee.MAC.MLME.SAP.Requests;
+with AdaBee.MAC.MLME.RNG;
 with AdaBee.MAC.MLME.PIB;
 
 package body AdaBee.MAC.MLME.Task_Control
@@ -100,6 +101,8 @@ is
       --  ensure that the PHY is turned off for whatever state it starts in.
 
       Turn_Off_PHY;
+
+      AdaBee.MAC.MLME.RNG.Initialize;
 
       --  Process PHY events and SAP requests
 
