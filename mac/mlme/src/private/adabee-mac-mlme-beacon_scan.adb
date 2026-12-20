@@ -35,6 +35,10 @@ is
    use all type AdaBee.MAC.Frames.Headers.Frame_Type_Field;
    use all type AdaBee.MAC.Frames.Headers.Frame_Version_Field;
 
+   type Relaxed_Basic_PAN_Descriptor_Type is
+     new AdaBee.MAC.MLME.SAP.Basic_PAN_Descriptor_Type
+   with Relaxed_Initialization;
+
    procedure Initialize_SCAN_Cfm
      (Request : in out AdaBee.MAC.MLME.SAP.Requests.Service_Handle)
    with
@@ -167,15 +171,17 @@ is
    --  If no channel is found, then the MLME-SCAN.confirm primitive is sent
    --  with its current contents.
 
-   procedure Build_PAN_Descriptor
-     (Rx_Frame        : Byte_Array;
-      Rx_Metadata     : AdaBee.PHY.Receive_Metadata;
-      Rx_Channel      : AdaBee.PHY.RF_Channel_Number;
-      MHR             : AdaBee.MAC.Frames.Headers.Valid_MAC_Header;
-      Layout          : AdaBee.MAC.Frames.Layouts.Frame_Layout;
-      Security_Status : Status_Code;
-      PAN_Descriptor  : out AdaBee.MAC.MLME.SAP.PAN_Descriptor_Type;
-      Status          : out Status_Code)
+   procedure Build_Basic_PAN_Descriptor
+     (Rx_Frame             : Byte_Array;
+      Rx_Metadata          : AdaBee.PHY.Receive_Metadata;
+      Rx_Channel           : AdaBee.PHY.RF_Channel_Number;
+      MHR                  : AdaBee.MAC.Frames.Headers.Valid_MAC_Header;
+      Layout               : AdaBee.MAC.Frames.Layouts.Frame_Layout;
+      Security_Status      : Status_Code;
+      PAN_Descriptor       : out AdaBee.MAC.MLME.SAP.Basic_PAN_Descriptor_Type;
+      Status               : out Status_Code;
+      Beacon_Payload_First : out Positive;
+      Beacon_Payload_Last  : out Natural)
    with
      Relaxed_Initialization => PAN_Descriptor,
      Global                 => null,
@@ -225,9 +231,86 @@ is
        and then
          (if Status = Success
           then
-            SAP.Is_Valid_PAN_Descriptor (PAN_Descriptor)
+            MHR.Source_PAN_ID.Present
             and then PAN_Descriptor.Coord_PAN_ID = MHR.Source_PAN_ID.PAN_ID
-            and then PAN_Descriptor.Coord_Address = MHR.Source_Address);
+            and then PAN_Descriptor.Coord_Address = MHR.Source_Address)
+       and then
+         (if Status = Success and then Security_Status = Success
+          then
+            (if Beacon_Payload_First <= Beacon_Payload_Last
+             then
+               Frames.Layouts.Has_Frame_Payload (Layout)
+               and then
+                 Beacon_Payload_First
+                 in Layout.Frame_Payload_First .. Layout.Frame_Payload_Last
+               and then
+                 Beacon_Payload_Last
+                 in Layout.Frame_Payload_First .. Layout.Frame_Payload_Last));
+
+   procedure Build_PAN_Descriptor
+     (Rx_Frame        : Byte_Array;
+      Rx_Metadata     : AdaBee.PHY.Receive_Metadata;
+      Rx_Channel      : AdaBee.PHY.RF_Channel_Number;
+      MHR             : AdaBee.MAC.Frames.Headers.Valid_MAC_Header;
+      Layout          : AdaBee.MAC.Frames.Layouts.Frame_Layout;
+      Security_Status : Status_Code;
+      PAN_Descriptor  : out AdaBee.MAC.MLME.SAP.PAN_Descriptor_Type;
+      Status          : out Status_Code)
+   with
+     Relaxed_Initialization => PAN_Descriptor,
+     Global                 => null,
+     Pre                    =>
+       Rx_Frame'Length <= AdaBee.PHY_Constants.Max_PHY_Packet_Size
+       and then Frames.Headers.Decoder_Model.Is_MHR_Valid (Rx_Frame)
+       and then
+         Rx_Frame'Length
+         >= Frames.Headers.Encoder_Model.MHR_Length_Excluding_IEs (MHR)
+       and then
+         Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Rx_Frame)
+       and then MHR.Frame_Type = Beacon
+       and then
+         Frames.Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
+           (Rx_Frame, Layout)
+       and then
+         Frames.Layouts.Formal_Model.MAC_Payload_Layout_Matches_Model
+           (Rx_Frame, Layout)
+       and then
+         Frames.Layouts.Formal_Model.Layout_Header_IEs_Valid (Rx_Frame, Layout)
+       and then
+         (if Security_Status = Success
+          then
+            Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Rx_Frame)
+            and then
+              Frames.Layouts.Formal_Model.Layout_Matches_Model
+                (Rx_Frame, Layout)
+            and then
+              (if Frames.Headers.Decoder_Model.Is_Payload_IE_Present (Rx_Frame)
+               then
+                 Frames
+                   .Info_Elements
+                   .Payloads
+                   .Payload_And_Nested_IE_Lists_Valid
+                      (Rx_Frame
+                         (Layout.MAC_Payload_First
+                          .. Layout.Payload_IEs_Last)))),
+     Contract_Cases         =>
+       (MHR.Frame_Version = IEEE_802_15_4                              =>
+          (if Status = Success
+           then PAN_Descriptor.PAN_Info.Beacon_Type = Enhanced_Beacon),
+        (MHR.Frame_Version in IEEE_802_15_4_2003 | IEEE_802_15_4_2006) =>
+          (if Status = Success
+           then PAN_Descriptor.PAN_Info.Beacon_Type = Beacon)),
+     Post                   =>
+       PAN_Descriptor'Initialized
+       and then
+         (if Status = Success
+          then
+            SAP.Is_Valid_PAN_Descriptor (PAN_Descriptor)
+            and then MHR.Source_PAN_ID.Present
+            and then
+              PAN_Descriptor.PAN_Info.Coord_PAN_ID = MHR.Source_PAN_ID.PAN_ID
+            and then
+              PAN_Descriptor.PAN_Info.Coord_Address = MHR.Source_Address);
    --  Build a PAN Descriptor from the content of a received Beacon frame.
 
    procedure Copy_Beacon_IEs_And_Payload
@@ -383,19 +466,13 @@ is
                           .. Layout.Payload_IEs_Last))));
 
    procedure Lemma_PAN_Descriptor_List_Append
-     (PAN_Descriptor_List : SAP.PAN_Descriptor_Array;
+     (PAN_Descriptor_List : SAP.Basic_PAN_Descriptor_Array;
       Nb_PAN_Descriptors  : Natural)
    with
      Ghost,
      Pre  =>
        Nb_PAN_Descriptors < PAN_Descriptor_List'Length
        and then PAN_Descriptor_List'First = 1
-       and then
-         (for all Item of PAN_Descriptor_List (1 .. Nb_PAN_Descriptors) =>
-            SAP.Is_Valid_PAN_Descriptor (Item))
-       and then
-         SAP.Is_Valid_PAN_Descriptor
-           (PAN_Descriptor_List (Nb_PAN_Descriptors + 1))
        and then
          SAP.Unique_PAN_Descriptors
            (PAN_Descriptor_List (1 .. Nb_PAN_Descriptors))
@@ -407,11 +484,8 @@ is
               PAN_Descriptor_List (I).Coord_Address
               /= PAN_Descriptor_List (Nb_PAN_Descriptors + 1).Coord_Address),
      Post =>
-       (for all Item of PAN_Descriptor_List (1 .. Nb_PAN_Descriptors + 1) =>
-          SAP.Is_Valid_PAN_Descriptor (Item))
-       and then
-         SAP.Unique_PAN_Descriptors
-           (PAN_Descriptor_List (1 .. Nb_PAN_Descriptors + 1));
+       SAP.Unique_PAN_Descriptors
+         (PAN_Descriptor_List (1 .. Nb_PAN_Descriptors + 1));
 
    ----------------
    -- Begin_Scan --
@@ -430,38 +504,30 @@ is
       Start_Scan_On_Next_Channel (Scan, Handle);
    end Begin_Scan;
 
-   --------------------------
-   -- Build_PAN_Descriptor --
-   --------------------------
+   --------------------------------
+   -- Build_Basic_PAN_Descriptor --
+   --------------------------------
 
-   procedure Build_PAN_Descriptor
-     (Rx_Frame        : Byte_Array;
-      Rx_Metadata     : AdaBee.PHY.Receive_Metadata;
-      Rx_Channel      : AdaBee.PHY.RF_Channel_Number;
-      MHR             : AdaBee.MAC.Frames.Headers.Valid_MAC_Header;
-      Layout          : AdaBee.MAC.Frames.Layouts.Frame_Layout;
-      Security_Status : Status_Code;
-      PAN_Descriptor  : out AdaBee.MAC.MLME.SAP.PAN_Descriptor_Type;
-      Status          : out Status_Code)
+   procedure Build_Basic_PAN_Descriptor
+     (Rx_Frame             : Byte_Array;
+      Rx_Metadata          : AdaBee.PHY.Receive_Metadata;
+      Rx_Channel           : AdaBee.PHY.RF_Channel_Number;
+      MHR                  : AdaBee.MAC.Frames.Headers.Valid_MAC_Header;
+      Layout               : AdaBee.MAC.Frames.Layouts.Frame_Layout;
+      Security_Status      : Status_Code;
+      PAN_Descriptor       : out AdaBee.MAC.MLME.SAP.Basic_PAN_Descriptor_Type;
+      Status               : out Status_Code;
+      Beacon_Payload_First : out Positive;
+      Beacon_Payload_Last  : out Natural)
    is
-      pragma
-        Annotate
-          (GNATprove,
-           Hide_Info,
-           "Expression_Function_Body",
-           Frames.Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List);
-
       use all type AdaBee.MAC.Frames.Headers.Security_Enabled_Field;
       use all type AdaBee.MAC.Frames.Headers.Security_Level_Field;
 
-      type Relaxed_PAN_Descriptor_Type is
-        new AdaBee.MAC.MLME.SAP.PAN_Descriptor_Type
-      with Relaxed_Initialization;
+      Unused_1 : Positive;
+      Unused_2 : Natural;
 
-      Frame_Payload_First  : Natural;
-      Frame_Payload_Last   : Natural;
-      Beacon_Payload_First : Natural;
-      Beacon_Payload_Last  : Natural;
+      Frame_Payload_First : Positive;
+      Frame_Payload_Last  : Natural;
 
       GTS_Spec : Frames.Beacons.GTS_Specification_Field
       with Relaxed_Initialization;
@@ -472,7 +538,9 @@ is
 
       if not MHR.Source_PAN_ID.Present then
          Status := Malformed_Frame;
-         PAN_Descriptor := SAP.Default_PAN_Descriptor;
+         Beacon_Payload_First := 1;
+         Beacon_Payload_Last := 0;
+         PAN_Descriptor := SAP.Default_Basic_PAN_Descriptor;
          return;
       end if;
 
@@ -484,20 +552,20 @@ is
       --  on an object that has Relaxed_Initialization; it requires the *type*
       --  (PAN_Descriptor_Type in this case) to have Relaxed_Initialization.
       --  Since PAN_Descriptor_Type does not have Relaxed_Initialization, we
-      --  work around this here by using the type Relaxed_PAN_Descriptor_Type
-      --  as an intermediary.
+      --  work around this here by using the type
+      --  Relaxed_Basic_PAN_Descriptor_Type as an intermediary.
 
       case MHR.Frame_Version is
          when IEEE_802_15_4                           =>
             PAN_Descriptor :=
-              SAP.PAN_Descriptor_Type
-                (Relaxed_PAN_Descriptor_Type'
+              SAP.Basic_PAN_Descriptor_Type
+                (Relaxed_Basic_PAN_Descriptor_Type'
                    (Beacon_Type => Enhanced_Beacon, others => <>));
 
          when IEEE_802_15_4_2003 | IEEE_802_15_4_2006 =>
             PAN_Descriptor :=
-              SAP.PAN_Descriptor_Type
-                (Relaxed_PAN_Descriptor_Type'
+              SAP.Basic_PAN_Descriptor_Type
+                (Relaxed_Basic_PAN_Descriptor_Type'
                    (Beacon_Type => Beacon, others => <>));
       end case;
 
@@ -548,8 +616,6 @@ is
          end case;
       end if;
 
-      pragma Assert (PAN_Descriptor.Security_Params'Initialized);
-
       --  For legacy beacon frames, extract the superframe specification and
       --  GTS info from the MAC Payload field.
 
@@ -582,12 +648,9 @@ is
             Result                     => Status);
 
          if Status /= Success then
-            --  Initialize remaining fields to prove termination of
+            --  Initialize remaining fields to prove initialization of
             --  the PAN_Descriptor
 
-            PAN_Descriptor.Header_IEs_Length := 0;
-            PAN_Descriptor.Payload_IEs_Length := 0;
-            PAN_Descriptor.Beacon_Payload_Length := 0;
             PAN_Descriptor.Superframe_Spec :=
               (Beacon_Order       => 0,
                Superframe_Order   => 0,
@@ -600,45 +663,117 @@ is
             PAN_Descriptor.Pending_Short_Addresses := [others => 0];
             PAN_Descriptor.Pending_Extended_Addresses := [others => 0];
             PAN_Descriptor.GTS_Permit := False;
-            PAN_Descriptor.Payload := [others => 0];
             pragma Assert (PAN_Descriptor'Initialized);
-            return;
+
+         else
+            PAN_Descriptor.GTS_Permit := GTS_Spec.GTS_Permit;
+
+            pragma
+              Assert
+                (if Beacon_Payload_First <= Beacon_Payload_Last
+                 then
+                   Beacon_Payload_First
+                   in Layout.MAC_Payload_First .. Layout.MAC_Payload_Last
+                   and then
+                     Beacon_Payload_Last
+                     in Layout.MAC_Payload_First .. Layout.MAC_Payload_Last);
          end if;
-
-         PAN_Descriptor.GTS_Permit := GTS_Spec.GTS_Permit;
-
-      else
+      elsif Security_Status = Success then
+         Status := Success;
          Beacon_Payload_First := Layout.Frame_Payload_First;
          Beacon_Payload_Last := Layout.Frame_Payload_Last;
-         Status := Success;
-      end if;
-
-      --  The MAC Payload content (payload IEs and Beacon Payload sub-fields)
-      --  are only copied if security processing succeeded since that part of
-      --  the payload might have been encrypted.
-
-      if Security_Status = Success
-        and then Beacon_Payload_First <= Beacon_Payload_Last
-      then
-         PAN_Descriptor.Beacon_Payload_Length :=
-           (Beacon_Payload_Last - Beacon_Payload_First) + 1;
       else
-         PAN_Descriptor.Beacon_Payload_Length := 0;
+         --  If the unsecuring process failed, then don't expose the Beacon
+         --  payload as it might be encrypted.
+
+         Status := Success;
+         Beacon_Payload_First := 1;
+         Beacon_Payload_Last := 0;
       end if;
+   end Build_Basic_PAN_Descriptor;
 
-      Copy_Beacon_IEs_And_Payload
-        (Rx_Frame              => Rx_Frame,
-         Layout                => Layout,
-         Target                => PAN_Descriptor.Payload,
-         Copy_MAC_Payload_Data => Security_Status = Success,
-         Beacon_Payload_First  => Beacon_Payload_First,
-         Beacon_Payload_Length => PAN_Descriptor.Beacon_Payload_Length,
-         Header_IEs_Length     => PAN_Descriptor.Header_IEs_Length,
-         Payload_IEs_Length    => PAN_Descriptor.Payload_IEs_Length);
+   --------------------------
+   -- Build_PAN_Descriptor --
+   --------------------------
 
-      pragma Assert (PAN_Descriptor'Initialized);
+   procedure Build_PAN_Descriptor
+     (Rx_Frame        : Byte_Array;
+      Rx_Metadata     : AdaBee.PHY.Receive_Metadata;
+      Rx_Channel      : AdaBee.PHY.RF_Channel_Number;
+      MHR             : AdaBee.MAC.Frames.Headers.Valid_MAC_Header;
+      Layout          : AdaBee.MAC.Frames.Layouts.Frame_Layout;
+      Security_Status : Status_Code;
+      PAN_Descriptor  : out AdaBee.MAC.MLME.SAP.PAN_Descriptor_Type;
+      Status          : out Status_Code)
+   is
+      pragma
+        Annotate
+          (GNATprove,
+           Hide_Info,
+           "Expression_Function_Body",
+           Frames.Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List);
 
-      SAP.Lemma_Valid_PAN_Descriptor (PAN_Descriptor, PAN_Descriptor);
+      Beacon_Payload_First : Natural;
+      Beacon_Payload_Last  : Natural;
+
+   begin
+
+      --  Mutable discriminants of actual parameters of mode OUT
+      --  (PAN_Descriptor.PAN_Info in this case) need to be initialized before
+      --  the call (the call to Build_Basic_PAN_Descriptor here).
+      --
+      --  Here, we only initialize the discriminant (Beacon_Type) to satisfy
+      --  the check, and leave the other fields uninitialized, since they will
+      --  be ovewritten anyway.
+
+      PAN_Descriptor.PAN_Info :=
+        SAP.Basic_PAN_Descriptor_Type
+          (Relaxed_Basic_PAN_Descriptor_Type'
+             (Beacon_Type => Beacon, others => <>));
+
+      Build_Basic_PAN_Descriptor
+        (Rx_Frame             => Rx_Frame,
+         Rx_Metadata          => Rx_Metadata,
+         Rx_Channel           => Rx_Channel,
+         MHR                  => MHR,
+         Layout               => Layout,
+         Security_Status      => Security_Status,
+         PAN_Descriptor       => PAN_Descriptor.PAN_Info,
+         Status               => Status,
+         Beacon_Payload_First => Beacon_Payload_First,
+         Beacon_Payload_Last  => Beacon_Payload_Last);
+
+      if Status = Success then
+
+         --  The MAC Payload content (payload IEs and Beacon Payload
+         --  sub-fields) are only copied if security processing succeeded since
+         --  that part of the payload might have been encrypted.
+
+         if Security_Status = Success
+           and then Beacon_Payload_First <= Beacon_Payload_Last
+         then
+            PAN_Descriptor.Beacon_Payload_Length :=
+              (Beacon_Payload_Last - Beacon_Payload_First) + 1;
+         else
+            PAN_Descriptor.Beacon_Payload_Length := 0;
+         end if;
+
+         Copy_Beacon_IEs_And_Payload
+           (Rx_Frame              => Rx_Frame,
+            Layout                => Layout,
+            Target                => PAN_Descriptor.Payload,
+            Copy_MAC_Payload_Data => Security_Status = Success,
+            Beacon_Payload_First  => Beacon_Payload_First,
+            Beacon_Payload_Length => PAN_Descriptor.Beacon_Payload_Length,
+            Header_IEs_Length     => PAN_Descriptor.Header_IEs_Length,
+            Payload_IEs_Length    => PAN_Descriptor.Payload_IEs_Length);
+
+         pragma Assert (PAN_Descriptor'Initialized);
+
+         SAP.Lemma_Valid_PAN_Descriptor (PAN_Descriptor, PAN_Descriptor);
+      else
+         PAN_Descriptor := SAP.Default_PAN_Descriptor;
+      end if;
    end Build_PAN_Descriptor;
 
    ---------------------------------
@@ -1018,7 +1153,7 @@ is
                      Status              => No_Beacon,
                      Unscanned_Channels  => [others => False],
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Active  =>
@@ -1029,7 +1164,7 @@ is
                      Status              => No_Beacon,
                      Unscanned_Channels  => [others => False],
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when others  =>
@@ -1110,16 +1245,17 @@ is
               "Expression_Function_Body",
               SAP.Is_Valid_PAN_Descriptor);
 
-         Confirm_Old : constant SAP.MLME_Confirm_Type := Confirm
-         with Ghost;
+         use all type AdaBee.MAC.Frames.Headers.IE_Present_Field;
 
          MHR : AdaBee.MAC.Frames.Headers.MAC_Header
          with Relaxed_Initialization;
 
-         Frame_Layout    : AdaBee.MAC.Frames.Layouts.Frame_Layout;
-         Status          : Status_Code;
-         Security_Status : Status_Code;
-         Has_Payload_IEs : Boolean;
+         Frame_Layout         : AdaBee.MAC.Frames.Layouts.Frame_Layout;
+         Beacon_Payload_First : Positive;
+         Beacon_Payload_Last  : Natural;
+         Status               : Status_Code;
+         Security_Status      : Status_Code;
+         Has_Payload_IEs      : Boolean;
 
          IE_Status_List :
            Security_Procedures.IE_Status_Array
@@ -1167,10 +1303,38 @@ is
 
          pragma Unreferenced (IE_Status_List);
 
-         if PIB.DB.MAC_Auto_Request = True then
+         --  Determine the range of the Beacon Payload (if present)
 
-            --  When macAutoRequest is True, the PAN descriptor is stored in
-            --  the MLME-SCAN.confirm primitive.
+         if Security_Status /= Success then
+
+            --  Don't report the beacon payload if the frame could not be
+            --  unsecured, since it may be encrypted.
+
+            Beacon_Payload_First := 1;
+            Beacon_Payload_Last := 0;
+
+         elsif MHR.Frame_Version = IEEE_802_15_4 then
+            Beacon_Payload_First := Frame_Layout.Frame_Payload_First;
+            Beacon_Payload_Last := Frame_Layout.Frame_Payload_Last;
+
+         else
+            Frames.Beacons.Get_Legacy_Beacon_Payload_Range
+              (Frame_Payload        =>
+                 Rx_Frame
+                   (Frame_Layout.Frame_Payload_First
+                    .. Frame_Layout.Frame_Payload_Last),
+               Beacon_Payload_First => Beacon_Payload_First,
+               Beacon_Payload_Last  => Beacon_Payload_Last);
+         end if;
+
+         if PIB.DB.MAC_Auto_Request = True
+           and then MHR.IE_Present = Not_Present
+           and then Beacon_Payload_Last < Beacon_Payload_First
+         then
+
+            --  When macAutoRequest is True and the beacon does not have any
+            --  payload, then the PAN descriptor is stored in the
+            --  MLME-SCAN.confirm primitive.
             --
             --  Ref. IEEE 802.15.4-2024 Section 6.4.1.2
             --
@@ -1232,24 +1396,20 @@ is
                   if Confirm.SCAN.Nb_PAN_Descriptors
                     < Confirm.SCAN.PAN_Descriptor_List'Last
                   then
-                     Build_PAN_Descriptor
-                       (Rx_Frame        => Rx_Frame,
-                        Rx_Metadata     => Rx_Metadata,
-                        Rx_Channel      => Scan.Current_Channel,
-                        MHR             => MHR,
-                        Layout          => Frame_Layout,
-                        Security_Status => Security_Status,
-                        PAN_Descriptor  =>
+                     Build_Basic_PAN_Descriptor
+                       (Rx_Frame             => Rx_Frame,
+                        Rx_Metadata          => Rx_Metadata,
+                        Rx_Channel           => Scan.Current_Channel,
+                        MHR                  => MHR,
+                        Layout               => Frame_Layout,
+                        Security_Status      => Security_Status,
+                        PAN_Descriptor       =>
                           Confirm.SCAN.PAN_Descriptor_List
                             (Confirm.SCAN.Nb_PAN_Descriptors
                              + Increment_Amount),
-                        Status          => Status);
-
-                     SAP.Lemma_Valid_PAN_Descriptors_Preserved
-                       (Confirm_Old.SCAN.PAN_Descriptor_List
-                          (1 .. Confirm_Old.SCAN.Nb_PAN_Descriptors),
-                        Confirm.SCAN.PAN_Descriptor_List
-                          (1 .. Confirm.SCAN.Nb_PAN_Descriptors));
+                        Beacon_Payload_First => Beacon_Payload_First,
+                        Beacon_Payload_Last  => Beacon_Payload_Last,
+                        Status               => Status);
 
                      if Status = Success then
                         Lemma_PAN_Descriptor_List_Append
@@ -1282,8 +1442,9 @@ is
             end;
          else
 
-            --  When macAutoRequest is False, the PAN descriptor is sent in
-            --  a separate MLME-BEACON-NOTIFY.indication primitive.
+            --  When macAutoRequest is False or the Beacon frame has a payload,
+            --  then PAN descriptor is sent in a separate
+            --  MLME-BEACON-NOTIFY.indication primitive.
             --
             --  Ref. IEEE 802.15.4-2024 Section 6.4.1.2
 
@@ -1517,7 +1678,7 @@ is
    --------------------------------------
 
    procedure Lemma_PAN_Descriptor_List_Append
-     (PAN_Descriptor_List : SAP.PAN_Descriptor_Array;
+     (PAN_Descriptor_List : SAP.Basic_PAN_Descriptor_Array;
       Nb_PAN_Descriptors  : Natural) is
    begin
       null;

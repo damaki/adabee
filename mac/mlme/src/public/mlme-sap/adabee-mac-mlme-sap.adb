@@ -153,14 +153,4 @@ is
       end if;
    end Lemma_Valid_PAN_Descriptor;
 
-   ------------------------------------------
-   -- Lemma_Valid_PAN_Descriptor_Preserved --
-   ------------------------------------------
-
-   procedure Lemma_Valid_PAN_Descriptors_Preserved
-     (A, B : PAN_Descriptor_Array) is
-   begin
-      null;
-   end Lemma_Valid_PAN_Descriptors_Preserved;
-
 end AdaBee.MAC.MLME.SAP;

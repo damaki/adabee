@@ -108,7 +108,7 @@ is
                      Status              => Cancelled,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Passive         =>
@@ -119,7 +119,7 @@ is
                      Status              => Cancelled,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Enhanced_Active =>
@@ -130,7 +130,7 @@ is
                      Status              => Cancelled,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Orphan          =>
@@ -226,7 +226,7 @@ is
                      Status              => Reason,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Passive         =>
@@ -237,7 +237,7 @@ is
                      Status              => Reason,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Enhanced_Active =>
@@ -248,7 +248,7 @@ is
                      Status              => Reason,
                      Unscanned_Channels  => Request.SCAN.Scan_Channels,
                      PAN_Descriptor_List =>
-                       [others => SAP.Default_PAN_Descriptor],
+                       [others => SAP.Default_Basic_PAN_Descriptor],
                      Nb_PAN_Descriptors  => 0));
 
             when Orphan          =>

@@ -68,7 +68,7 @@ is
    subtype PAN_Descriptor_Payload_Length_Number is
      Natural range 0 .. Max_Beacon_Frame_Payload_Size;
 
-   type PAN_Descriptor_Type
+   type Basic_PAN_Descriptor_Type
      (Beacon_Type : Beacon_Type_Kind := Beacon_Type_Kind'First)
    is record
       Coord_PAN_ID : MAC.Frames.Headers.PAN_ID_Field;
@@ -95,37 +95,6 @@ is
       --  Success if there was no error in the security processing of the
       --  received beacon frame. Any other value indicates an error in the
       --  security processing.
-
-      Payload : Byte_Array (1 .. Max_Beacon_Frame_Payload_Size);
-      --  Stores the variable-length HeaderIeList, PayloadIeList, and
-      --  BeaconPayload fields.
-      --
-      --  The format of this buffer is:
-      --
-      --  Payload'First                                        Payload'Last
-      --     |                                                         |
-      --     V                                                         V
-      --     +--------------+---------------+---------------+----------+
-      --     | HeaderIeList | PayloadIeList | BeaconPayload | <unused> |
-      --     +--------------+---------------+---------------+----------+
-      --     |<------------>|<------------->|<------------->|
-      --           (a)             (b)             (c)
-      --
-      --  Where:
-      --    The length of (a) is stored in Header_IEs_Length
-      --    The length of (b) is stored in Payload_IEs_Length
-      --    The length of (c) is stored in Beacon_Payload_Length
-
-      Header_IEs_Length : PAN_Descriptor_Payload_Length_Number;
-      --  The length of the HeaderIeList part of the Payload buffer.
-
-      Payload_IEs_Length : PAN_Descriptor_Payload_Length_Number;
-      --  The length of the PayloadIeList part of the Payload buffer.
-
-      Beacon_Payload_Length : PAN_Descriptor_Payload_Length_Number;
-      --  The length of the BeaconPayload part of the Payload buffer.
-
-      --  Extra info, not defined in IEEE 802.15.4-2024
 
       RSSI : PHY.RF_Power_dBm;
       --  The received signal strength of the received beacon.
@@ -161,21 +130,64 @@ is
             null;
       end case;
    end record;
+   --  Fields in the PanDescriptor type, except for the payload fields
+   --  (header IEs, payload IEs, and Beacon Payload fields).
+   --
+   --  Ref. IEEE 802.15.4-2024 Table 8-3
+
+   type PAN_Descriptor_Type is record
+      PAN_Info : Basic_PAN_Descriptor_Type;
+
+      Payload : Byte_Array (1 .. Max_Beacon_Frame_Payload_Size);
+      --  Stores the variable-length HeaderIeList, PayloadIeList, and
+      --  BeaconPayload fields. The fields are stored contiguously in this
+      --  buffer, in the following format:
+      --
+      --  Payload'First                                      Payload'Last
+      --     |                                                       |
+      --     V                                                       V
+      --     +--------------+---------------+---------------+--------+
+      --     | HeaderIeList | PayloadIeList | BeaconPayload | unused |
+      --     +--------------+---------------+---------------+--------+
+      --     |<------------>|<------------->|<------------->|
+      --           (a)             (b)             (c)
+      --
+      --  Where:
+      --    The length of (a) is stored in Header_IEs_Length
+      --    The length of (b) is stored in Payload_IEs_Length
+      --    The length of (c) is stored in Beacon_Payload_Length
+
+      Header_IEs_Length : PAN_Descriptor_Payload_Length_Number;
+      --  The length of the HeaderIeList part of the Payload buffer.
+
+      Payload_IEs_Length : PAN_Descriptor_Payload_Length_Number;
+      --  The length of the PayloadIeList part of the Payload buffer.
+
+      Beacon_Payload_Length : PAN_Descriptor_Payload_Length_Number;
+      --  The length of the BeaconPayload part of the Payload buffer.
+   end record;
+   --  Fields in the PanDescriptor type, including for the payload fields
+   --  (header IEs, payload IEs, and Beacon Payload fields).
+   --
+   --  Ref. IEEE 802.15.4-2024 Table 8-3
+
+   Default_Basic_PAN_Descriptor : constant Basic_PAN_Descriptor_Type :=
+     (Beacon_Type     => Enhanced_Beacon,
+      Coord_PAN_ID    => 0,
+      Coord_Address   => (Mode => Not_Present),
+      Channel_Number  => PHY.RF_Channel_Number'First,
+      Link_Quality    => 0,
+      Timestamp       => 0.0,
+      Security_Params => (others => <>),
+      Security_Status => Status_Code'First,
+      RSSI            => 0);
 
    Default_PAN_Descriptor : constant PAN_Descriptor_Type :=
-     (Beacon_Type           => Enhanced_Beacon,
-      Coord_PAN_ID          => 0,
-      Coord_Address         => (Mode => Not_Present),
-      Channel_Number        => PHY.RF_Channel_Number'First,
-      Link_Quality          => 0,
-      Timestamp             => 0.0,
-      Security_Params       => (others => <>),
-      Security_Status       => Status_Code'First,
+     (PAN_Info              => Default_Basic_PAN_Descriptor,
       Payload               => [others => 0],
       Header_IEs_Length     => 0,
       Payload_IEs_Length    => 0,
-      Beacon_Payload_Length => 0,
-      RSSI                  => 0);
+      Beacon_Payload_Length => 0);
    --  A PAN descriptor with default values
 
    function Header_IEs_First
@@ -209,13 +221,6 @@ is
    --  Index in the PAN Descriptor's Payload buffer of the last byte of the
    --  BeaconPayload.
 
-   function Is_Header_IEs_Valid
-     (Payload : Byte_Array; F, L : Natural) return Boolean
-   is (Frames.Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
-         (Payload (F .. L)))
-   with Ghost, Pre => F in Payload'Range and then L in Payload'Range;
-   --  The slice of Payload in the range F .. L is a valid IE list.
-
    function Is_Valid_PAN_Descriptor (Desc : PAN_Descriptor_Type) return Boolean
    is ((Desc.Header_IEs_Length
         + Desc.Payload_IEs_Length
@@ -224,11 +229,12 @@ is
 
        --  IE lists are only present in Enhanced Beacon frames
        and then
-         (if Desc.Beacon_Type /= Enhanced_Beacon
+         (if Desc.PAN_Info.Beacon_Type /= Enhanced_Beacon
           then Desc.Header_IEs_Length = 0 and then Desc.Payload_IEs_Length = 0)
 
        --  If header IEs are present, then the slice of Payload in the range
-       --  Header_IEs_First .. Header_IEs_Last contains a valid header IE list.
+       --  Header_IEs_First .. Header_IEs_Last contains a valid header IE
+       --  list.
        and then
          (if Desc.Header_IEs_Length > 0
           then
@@ -253,7 +259,6 @@ is
      Relaxed_Initialization => RI_Desc,
      Pre                    =>
        RI_Desc'Initialized
-
        and then Desc = RI_Desc
 
        and then
@@ -263,7 +268,7 @@ is
           <= RI_Desc.Payload'Length)
 
        and then
-         (if RI_Desc.Beacon_Type /= Enhanced_Beacon
+         (if RI_Desc.PAN_Info.Beacon_Type /= Enhanced_Beacon
           then
             RI_Desc.Header_IEs_Length = 0
             and then RI_Desc.Payload_IEs_Length = 0)
@@ -339,8 +344,8 @@ is
    --  Represents the number of PAN Descriptors in the PanDescriptorList field
    --  of a MLME-SCAN.confirm primitive.
 
-   type PAN_Descriptor_Array is
-     array (Positive range <>) of PAN_Descriptor_Type;
+   type Basic_PAN_Descriptor_Array is
+     array (Positive range <>) of Basic_PAN_Descriptor_Type;
    --  Array of PAN Descriptors
 
    type MLME_SCAN_Cfm_Type (Scan_Type : Scan_Type_Kind := ED) is record
@@ -364,9 +369,9 @@ is
 
                when Active | Passive | Enhanced_Active =>
                   PAN_Descriptor_List :
-                    PAN_Descriptor_Array
+                    Basic_PAN_Descriptor_Array
                       (1 .. MLME_SCAN_Cfm_PAN_Descriptors_Length'Last) :=
-                      [others => Default_PAN_Descriptor];
+                      [others => Default_Basic_PAN_Descriptor];
                   --  List of PAN descriptors, one for each beacon found during
                   --  the scan if macAutoRequest is set to True.
 
@@ -381,7 +386,8 @@ is
       end case;
    end record;
 
-   function Unique_PAN_Descriptors (List : PAN_Descriptor_Array) return Boolean
+   function Unique_PAN_Descriptors
+     (List : Basic_PAN_Descriptor_Array) return Boolean
    is (for all I in List'Range =>
          (for all J in List'Range =>
             (if List (I).Coord_PAN_ID = List (J).Coord_PAN_ID
@@ -411,33 +417,13 @@ is
        and then
          (if Confirm.Scan_Type in Passive | Active | Enhanced_Active
           then
-            --  Each entry in the PAN descriptor list is a valid PAN descriptor
-            (for all Item of
-               Confirm.PAN_Descriptor_List (1 .. Confirm.Nb_PAN_Descriptors) =>
-               Is_Valid_PAN_Descriptor (Item))
-
             --  All entries in the PAN descriptor list contain unique beacons
             --  (different PAN ID or source addresses).
             --
             --  Ref. IEEE 802.15.4-2024 Section 6.4.1.2
-            and then
-              Unique_PAN_Descriptors
-                (Confirm.PAN_Descriptor_List
-                   (1 .. Confirm.Nb_PAN_Descriptors))))
+            Unique_PAN_Descriptors
+              (Confirm.PAN_Descriptor_List (1 .. Confirm.Nb_PAN_Descriptors))))
    with Ghost;
-
-   procedure Lemma_Valid_PAN_Descriptors_Preserved
-     (A, B : PAN_Descriptor_Array)
-   with
-     Ghost,
-     Pre  =>
-       A'First = B'First
-       and then A'Last = B'Last
-       and then A = B
-       and then (for all Item of A => Is_Valid_PAN_Descriptor (Item)),
-     Post => (for all Item of B => Is_Valid_PAN_Descriptor (Item));
-   --  Lemma to prove that the Is_Valid_PAN_Descriptor property is preserved
-   --  for two equal arrays of PAN descriptors.
 
    ----------------------
    -- MLME-SET.request --
@@ -1116,7 +1102,7 @@ is
    is (
        --  The sequence number is always present in beacon frames.
        --  Enhanced beacon frames can have their sequence number suppressed.
-       (if Ind.PAN_Descriptor.Beacon_Type = Beacon
+       (if Ind.PAN_Descriptor.PAN_Info.Beacon_Type = Beacon
         then Ind.Sequence_Number.Suppression = Not_Suppressed)
 
        and then Is_Valid_PAN_Descriptor (Ind.PAN_Descriptor))
