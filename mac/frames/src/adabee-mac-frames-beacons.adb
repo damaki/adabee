@@ -375,6 +375,12 @@ is
 
       --  Decode GTS spec
 
+      pragma
+        Assert
+          (Pos
+           = Frame_Payload'First
+             + Legacy_Formal_Model.Get_GTS_Info_Offset_In_Frame_Payload);
+
       GTS_Spec := From_Bytes (Frame_Payload (Pos));
 
       Length := GTS_Info_Encoded_Length (GTS_Spec.GTS_Descriptor_Count);
@@ -390,6 +396,14 @@ is
       end if;
 
       Pos := Pos + Length;
+
+      pragma
+        Assert
+          (Pos
+           = Frame_Payload'First
+             + Legacy_Formal_Model
+                 .Get_Pending_Addresses_Offset_In_Frame_Payload
+                    (Frame_Payload));
 
       Decode_Pending_Address_Field
         (Buffer             => Frame_Payload (Pos .. Frame_Payload'Last),

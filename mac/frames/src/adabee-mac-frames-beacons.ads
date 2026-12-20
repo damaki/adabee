@@ -7,6 +7,7 @@ with Ada.Unchecked_Conversion;
 with System;
 
 with AdaBee.MAC.Frames.Headers;
+with AdaBee.MAC.Frames.Headers.Decoder_Model;
 with AdaBee.MAC.Frames.Info_Elements.Headers;
 
 package AdaBee.MAC.Frames.Beacons
@@ -192,39 +193,6 @@ is
    --  @param GTS_Info The GTS info field to write.
    --  @param Buffer The buffer to write to.
 
-   procedure Decode_GTS_Info_Field
-     (Buffer   : Byte_Array;
-      GTS_Info : out GTS_Info_Field;
-      Length   : out Natural;
-      Result   : out Status_Code)
-   with
-     Global                 => null,
-     Relaxed_Initialization => GTS_Info,
-     Post                   =>
-       Result in Success | Limit_Reached
-       and then
-         (if Result = Success
-          then
-            Length <= Buffer'Length
-            and then GTS_Info.GTS_Spec'Initialized
-            and then GTS_Info.GTS_Directions'Initialized
-            and then
-              GTS_Info.GTS_List
-                (0 .. GTS_Info.GTS_Spec.GTS_Descriptor_Count - 1)'Initialized
-            and then
-              Length
-              = GTS_Info_Encoded_Length
-                  (GTS_Info.GTS_Spec.GTS_Descriptor_Count));
-   --  Read a GTS info field from a byte array.
-   --
-   --  @param Buffer The buffer containing the GTS info field to read.
-   --  @param GTS_Info The decoded GTS info data is written here. This is only
-   --    initialized if Result = Success.
-   --  @param Length The number of bytes that were read from Buffer.
-   --  @param Result Success if the GTS info field was successfully read,
-   --    or Limit_Reached if the decoded GTS descriptor count indicates that
-   --    the GTS list is larger than the Buffer.
-
    -----------------------------------
    -- Pending Address Specification --
    -----------------------------------
@@ -327,6 +295,282 @@ is
                  (Short_Addresses'Length, Extended_Addresses'Length)
                - 1))'Initialized;
 
+   -------------------------------------------
+   -- Formal Model for Legacy Beacon Frames --
+   -------------------------------------------
+
+   --  This models the content of the Frame Payload field for legacy beacons
+   --  (frame version 0b00 or 0b01), where the superframe spec, GTS spec, and
+   --  pending address fields occupy the first part of the Frame Payload field.
+
+   package Legacy_Formal_Model
+     with Ghost
+   is
+
+      use all type AdaBee.MAC.Frames.Headers.Frame_Type_Field;
+      use all type AdaBee.MAC.Frames.Headers.Frame_Version_Field;
+
+      ---------------------
+      -- Superframe Spec --
+      ---------------------
+
+      --  The Superframe Specification is the first field in the Frame Payload,
+      --  and is always a fixed size (2 bytes). It is a mandatory field.
+      --
+      --  Ref. IEEE 802.15.4-2024 Section 7.3.1.4
+
+      function Get_Superframe_Spec_Offset_In_Frame_Payload return Natural
+      is (0);
+
+      function Superframe_Spec_Valid
+        (Frame_Payload : Byte_Array) return Boolean
+      is (Frame_Payload'Length >= Superframe_Specification_Length);
+
+      --------------
+      -- GTS Info --
+      --------------
+
+      --  The GTS Info field is located immediately after the Superframe
+      --  Specification field, and is variable-length depending on the number
+      --  of GTS descriptors. It is a mandatory field.
+      --
+      --  Ref. IEEE 802.15.4-2024 Section 7.3.1.5
+
+      function Get_GTS_Info_Offset_In_Frame_Payload return Natural
+      is (Get_Superframe_Spec_Offset_In_Frame_Payload
+          + Superframe_Specification_Length);
+
+      function Get_GTS_Spec
+        (Frame_Payload : Byte_Array) return GTS_Specification_Field
+      is (From_Bytes
+            (Frame_Payload
+               (Frame_Payload'First + Get_GTS_Info_Offset_In_Frame_Payload)))
+      with
+        Pre =>
+          Superframe_Spec_Valid (Frame_Payload)
+          and then Frame_Payload'Length > Superframe_Specification_Length;
+
+      function Get_GTS_Info_Length (Frame_Payload : Byte_Array) return Natural
+      is (declare
+            GTS_Spec              : constant GTS_Specification_Field :=
+              Get_GTS_Spec (Frame_Payload);
+            GTS_Directions_Length : constant Natural :=
+              (if GTS_Spec.GTS_Descriptor_Count > 0 then 1 else 0);
+            GTS_List_Length       : constant Natural :=
+              (Natural (GTS_Spec.GTS_Descriptor_Count)
+               * GTS_Descriptor_Length);
+          begin
+            1 + GTS_Directions_Length + GTS_List_Length)
+      with
+        Pre =>
+          Superframe_Spec_Valid (Frame_Payload)
+          and then Frame_Payload'Length > Superframe_Specification_Length;
+
+      function GTS_Info_Valid (Frame_Payload : Byte_Array) return Boolean
+      is (Frame_Payload'Length > Superframe_Specification_Length
+          and then
+            Frame_Payload'Length
+            >= Superframe_Specification_Length
+               + Get_GTS_Info_Length (Frame_Payload));
+
+      -----------------------
+      -- Pending Addresses --
+      -----------------------
+
+      --  The Pending Address field is located immediately after the GTS Info
+      --  field, and is variable-length depending on the number of pending
+      --  addresses. It is a mandatory field.
+      --
+      --  Ref. IEEE 802.15.4-2024 Section 7.3.1.6
+
+      function Get_Pending_Addresses_Offset_In_Frame_Payload
+        (Frame_Payload : Byte_Array) return Natural
+      is (Get_GTS_Info_Offset_In_Frame_Payload
+          + Get_GTS_Info_Length (Frame_Payload))
+      with Pre => GTS_Info_Valid (Frame_Payload);
+
+      function Get_Pending_Address_Spec
+        (Frame_Payload : Byte_Array) return Pending_Address_Spec_Field
+      is (From_Bytes
+            (Frame_Payload
+               (Frame_Payload'First
+                + Get_Pending_Addresses_Offset_In_Frame_Payload
+                    (Frame_Payload))))
+      with
+        Pre =>
+          GTS_Info_Valid (Frame_Payload)
+          and then
+            Frame_Payload'Length
+            > Superframe_Specification_Length
+              + Get_GTS_Info_Length (Frame_Payload);
+
+      function Get_Pending_Addresses_Length
+        (Frame_Payload : Byte_Array) return Positive
+      is (declare
+            Pending_Addr_Spec : constant Pending_Address_Spec_Field :=
+              Get_Pending_Address_Spec (Frame_Payload);
+          begin
+            1
+            + (2 * Natural (Pending_Addr_Spec.Nb_Pending_Short_Addrs))
+            + (8 * Natural (Pending_Addr_Spec.Nb_Pending_Extended_Addrs)))
+      with
+        Pre =>
+          GTS_Info_Valid (Frame_Payload)
+          and then
+            Frame_Payload'Length
+            > Superframe_Specification_Length
+              + Get_GTS_Info_Length (Frame_Payload);
+
+      function Pending_Addresses_Valid
+        (Frame_Payload : Byte_Array) return Boolean
+      is (GTS_Info_Valid (Frame_Payload)
+          and then
+            Frame_Payload'Length
+            > Superframe_Specification_Length
+              + Get_GTS_Info_Length (Frame_Payload)
+          and then
+            Frame_Payload'Length
+            >= Superframe_Specification_Length
+               + Get_GTS_Info_Length (Frame_Payload)
+               + Get_Pending_Addresses_Length (Frame_Payload));
+
+      --------------------
+      -- Beacon Payload --
+      --------------------
+
+      --  The Beacon Payload field occupies any remaining space in the Frame
+      --  Payload field, after the Superframe Specification, GTS Info, and
+      --  Pending Address fields. It is an optional field, so its length
+      --  may be zero.
+      --
+      --  Ref. IEEE 802.15.4-2024 Section 7.3.1.7
+
+      function Get_Beacon_Payload_Offset_In_Frame_Payload
+        (Frame_Payload : Byte_Array) return Natural
+      is (Get_Pending_Addresses_Offset_In_Frame_Payload (Frame_Payload)
+          + Get_Pending_Addresses_Length (Frame_Payload))
+      with Pre => Pending_Addresses_Valid (Frame_Payload);
+
+      function Get_Beacon_Payload_Length
+        (Frame_Payload : Byte_Array) return Natural
+      is (Frame_Payload'Length
+          - (Superframe_Specification_Length
+             + Get_GTS_Info_Length (Frame_Payload)
+             + Get_Pending_Addresses_Length (Frame_Payload)))
+      with Pre => Pending_Addresses_Valid (Frame_Payload);
+
+      function Is_Beacon_Payload_Present
+        (Frame_Payload : Byte_Array) return Boolean
+      is (Get_Beacon_Payload_Length (Frame_Payload) > 0)
+      with Pre => Pending_Addresses_Valid (Frame_Payload);
+
+      --------------
+      -- Validity --
+      --------------
+
+      --  The Frame Payload field of a legacy Beacon frame is valid if and only
+      --  if the mandatory fields are all present in the frame (Superframe
+      --  Specification, GTS Info, and Pending Address fields).
+
+      function Is_Valid_Legacy_Beacon_Frame_Payload
+        (Frame_Payload : Byte_Array) return Boolean
+      renames Pending_Addresses_Valid;
+
+   end Legacy_Formal_Model;
+
+   --------------------
+   -- Beacon Payload --
+   --------------------
+
+   procedure Get_Legacy_Beacon_Payload_Range
+     (Frame_Payload        : Byte_Array;
+      Beacon_Payload_First : out Positive;
+      Beacon_Payload_Last  : out Natural)
+   with
+     Post =>
+       (if Beacon_Payload_First <= Beacon_Payload_Last
+        then
+          Legacy_Formal_Model.Is_Valid_Legacy_Beacon_Frame_Payload
+            (Frame_Payload)
+          and then Beacon_Payload_First in Frame_Payload'Range
+          and then Beacon_Payload_Last in Frame_Payload'Range
+          and then
+            Beacon_Payload_First
+            = Frame_Payload'First
+              + Legacy_Formal_Model.Get_Beacon_Payload_Offset_In_Frame_Payload
+                  (Frame_Payload)
+          and then Beacon_Payload_Last = Frame_Payload'Last
+          and then
+            (Beacon_Payload_Last - Beacon_Payload_First) + 1
+            = Legacy_Formal_Model.Get_Beacon_Payload_Length (Frame_Payload)
+
+        else
+          not Legacy_Formal_Model.Is_Valid_Legacy_Beacon_Frame_Payload
+                (Frame_Payload)
+          or else
+            not Legacy_Formal_Model.Is_Beacon_Payload_Present (Frame_Payload));
+   --  Parses the Frame Payload field of a legacy Beacon frame to determine the
+   --  position of the Beacon Payload sub-field.
+   --
+   --  This procedure is only applicable for legacy Beacon frames, i.e. Beacons
+   --  that use frame version IEEE_802_15_4_2003 or IEEE_802_15_4_2006.
+   --
+   --  Ref. IEEE 802.15.4-2024 Section 7.3.1
+
+   ---------------------
+   -- Beacon Decoders --
+   ---------------------
+
+   procedure Decode_GTS_Info_Field
+     (Buffer   : Byte_Array;
+      GTS_Info : out GTS_Info_Field;
+      Length   : out Natural;
+      Result   : out Status_Code)
+   with
+     Global                 => null,
+     Relaxed_Initialization => GTS_Info,
+     Post                   =>
+       Result in Success | Limit_Reached
+
+       --  Result is set to Success if and only if Buffer is large enough to
+       --  contain the entire variable-length GTS Info field.
+       and then
+         (Result = Success)
+         = (Buffer'Length > 0
+            and then
+              (declare
+                 GTS_Spec : constant GTS_Specification_Field :=
+                   From_Bytes (Buffer (Buffer'First));
+               begin
+                 (if GTS_Spec.GTS_Descriptor_Count > 0
+                  then
+                    Buffer'Length
+                    >= 2
+                       + Natural (GTS_Spec.GTS_Descriptor_Count)
+                         * GTS_Descriptor_Length)))
+       and then
+         (if Result = Success
+          then
+            Length <= Buffer'Length
+            and then GTS_Info.GTS_Spec'Initialized
+            and then GTS_Info.GTS_Directions'Initialized
+            and then
+              GTS_Info.GTS_List
+                (0 .. GTS_Info.GTS_Spec.GTS_Descriptor_Count - 1)'Initialized
+            and then
+              Length
+              = GTS_Info_Encoded_Length
+                  (GTS_Info.GTS_Spec.GTS_Descriptor_Count));
+   --  Read a GTS info field from a byte array.
+   --
+   --  @param Buffer The buffer containing the GTS info field to read.
+   --  @param GTS_Info The decoded GTS info data is written here. This is only
+   --    initialized if Result = Success.
+   --  @param Length The number of bytes that were read from Buffer.
+   --  @param Result Success if the GTS info field was successfully read,
+   --    or Limit_Reached if the decoded GTS descriptor count indicates that
+   --    the GTS list is larger than the Buffer.
+
    procedure Decode_Pending_Address_Field
      (Buffer             : Byte_Array;
       Length             : out Natural;
@@ -343,42 +587,29 @@ is
        and then Extended_Addresses'First = Pending_Address_Index'First
        and then Extended_Addresses'Last = Pending_Address_Index'Last,
      Post                   =>
-       (if Status = Success
-        then
-          Spec'Initialized
-          and then Short_Addresses'Initialized
-          and then Extended_Addresses'Initialized
+       (Status = Success)
+       = (Buffer'Length > 0
           and then
-            Length
-            = Pending_Address_Encoded_Length
-                (Spec.Nb_Pending_Short_Addrs, Spec.Nb_Pending_Extended_Addrs)
-          and then Length <= Buffer'Length);
-
-   --------------------
-   -- Beacon Payload --
-   --------------------
-
-   procedure Get_Legacy_Beacon_Payload_Range
-     (Frame_Payload        : Byte_Array;
-      Beacon_Payload_First : out Positive;
-      Beacon_Payload_Last  : out Natural)
-   with
-     Post =>
-       (if Beacon_Payload_First <= Beacon_Payload_Last
-        then
-          Beacon_Payload_First in Frame_Payload'Range
-          and then Beacon_Payload_Last in Frame_Payload'Range);
-   --  Parses the Frame Payload field of a legacy Beacon frame to determine the
-   --  position of the Beacon Payload sub-field.
-   --
-   --  This procedure is only applicable for legacy Beacon frames, i.e. Beacons
-   --  that use frame version IEEE_802_15_4_2003 or IEEE_802_15_4_2006.
-   --
-   --  Ref. IEEE 802.15.4-2024 Section 7.3.1
-
-   ---------------------
-   -- Beacon Decoders --
-   ---------------------
+            (declare
+               Spec : constant Pending_Address_Spec_Field :=
+                 From_Bytes (Buffer (Buffer'First));
+             begin
+               Buffer'Length
+               >= 1
+                  + (2 * Natural (Spec.Nb_Pending_Short_Addrs))
+                  + (8 * (Natural (Spec.Nb_Pending_Extended_Addrs)))))
+       and then
+         (if Status = Success
+          then
+            Spec'Initialized
+            and then Short_Addresses'Initialized
+            and then Extended_Addresses'Initialized
+            and then Spec = From_Bytes (Buffer (Buffer'First))
+            and then
+              Length
+              = Pending_Address_Encoded_Length
+                  (Spec.Nb_Pending_Short_Addrs, Spec.Nb_Pending_Extended_Addrs)
+            and then Length <= Buffer'Length);
 
    procedure Decode_Legacy_Beacon_Info
      (Frame_Payload              : Byte_Array;
@@ -403,20 +634,36 @@ is
        and then Pending_Extended_Addresses'First = Pending_Address_Index'First
        and then Pending_Extended_Addresses'Last = Pending_Address_Index'Last,
      Post                   =>
-       (if Result = Success
-        then
-          Superframe_Spec'Initialized
-          and then GTS_Spec'Initialized
-          and then Pending_Address_Spec'Initialized
-          and then Pending_Short_Addresses'Initialized
-          and then Pending_Extended_Addresses'Initialized
-          and then
-            Frame_Payload'Length >= Min_Legacy_Beacon_Frame_Payload_Length)
+       (Result = Success)
+       = Legacy_Formal_Model.Is_Valid_Legacy_Beacon_Frame_Payload
+           (Frame_Payload)
+       and then
+         (if Result = Success
+          then
+            Superframe_Spec'Initialized
+            and then GTS_Spec'Initialized
+            and then Pending_Address_Spec'Initialized
+            and then Pending_Short_Addresses'Initialized
+            and then Pending_Extended_Addresses'Initialized
+            and then
+              Frame_Payload'Length >= Min_Legacy_Beacon_Frame_Payload_Length
+            and then
+              (Beacon_Payload_First <= Beacon_Payload_Last)
+              = Legacy_Formal_Model.Is_Beacon_Payload_Present (Frame_Payload))
        and then
          (if Beacon_Payload_First <= Beacon_Payload_Last
           then
             Beacon_Payload_First in Frame_Payload'Range
-            and then Beacon_Payload_Last in Frame_Payload'Range);
+            and then Beacon_Payload_Last in Frame_Payload'Range
+            and then
+              Beacon_Payload_First
+              = Frame_Payload'First
+                + Legacy_Formal_Model
+                    .Get_Beacon_Payload_Offset_In_Frame_Payload (Frame_Payload)
+            and then Beacon_Payload_Last = Frame_Payload'Last
+            and then
+              (Beacon_Payload_Last - Beacon_Payload_First) + 1
+              = Legacy_Formal_Model.Get_Beacon_Payload_Length (Frame_Payload));
    --  Decode the beacon information from the Frame Payload field of a legacy
    --  Beacon frame (frame version 0b00 or 0b01).
    --

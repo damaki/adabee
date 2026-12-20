@@ -1184,6 +1184,22 @@ is
        and then Is_Header_IEs_Valid (Frame)
        and then Is_Payload_IE_Valid (Frame);
 
+   function Get_Frame_Payload (Frame : Byte_Array) return Byte_Array
+   is (if Headers.Decoder_Model.Is_Frame_Payload_Present (Frame)
+       then
+         Frame
+           (Frame'First + Get_Frame_Payload_Offset (Frame)
+            ..
+              Frame'First
+              + Get_Frame_Payload_Offset (Frame)
+              + (Get_Frame_Payload_Length (Frame) - 1))
+       else Empty_Byte_Array)
+   with
+     Pre =>
+       Security_Control_Valid (Frame)
+       and then Is_Header_IEs_Valid (Frame)
+       and then Is_Payload_IE_Valid (Frame);
+
    ---------
    -- MIC --
    ---------
