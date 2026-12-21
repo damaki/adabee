@@ -56,6 +56,9 @@ is
        --  The Frame buffer must hold a frame with a valid MAC header (MHR)
        Frames.Headers.Decoder_Model.Is_MHR_Valid (Frame)
 
+       --  The MAC payload must also have a valid size
+       and then Frames.Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame)
+
        --  The MAC header and FCS fields must fit within the Frame buffer
        and then
          Frame'Length - Frames.FCS_Length
@@ -135,6 +138,9 @@ is
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
+       and then
+         Layout.MAC_Payload_Last_Before_MIC
+         = Layout'Old.MAC_Payload_Last_Before_MIC
 
        --  Fields other than the MAC Payload are unchanged
        and then
@@ -240,6 +246,9 @@ private
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
+       and then
+         Layout.MAC_Payload_Last_Before_MIC
+         = Layout'Old.MAC_Payload_Last_Before_MIC
 
        --  Fields other than the MAC Payload are unchanged
        and then
@@ -321,6 +330,9 @@ private
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
+       and then
+         Layout.MAC_Payload_Last_Before_MIC
+         = Layout'Old.MAC_Payload_Last_Before_MIC
 
        and then
          (if Status = Success

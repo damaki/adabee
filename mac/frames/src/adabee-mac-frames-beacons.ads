@@ -7,8 +7,12 @@ with Ada.Unchecked_Conversion;
 with System;
 
 with AdaBee.MAC.Frames.Headers;
-with AdaBee.MAC.Frames.Headers.Decoder_Model;
 with AdaBee.MAC.Frames.Info_Elements.Headers;
+
+--  This package provides definitions and subprograms for dealing with
+--  Beacon frames, particularly for legacy Beacon frames (frame version 0b00 or
+--  0b01) where the PAN information is stored in the first part of the Frame
+--  Payload field.
 
 package AdaBee.MAC.Frames.Beacons
   with Elaborate_Body, SPARK_Mode, Always_Terminates

@@ -43,6 +43,9 @@ is
        --  The MAC Header (MHR) must have been validated
        Headers.Decoder_Model.Is_MHR_Valid (Frame)
 
+       --  The length of the MAC payload field must have been validated
+       and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame)
+
        --  The content of the MHR must match the frame content
        and then Headers.Encoder_Model.Frame_Control_Equal (MHR, Frame)
        and then Headers.Encoder_Model.Security_Control_Equal (MHR, Frame)
@@ -65,6 +68,9 @@ is
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
+       and then
+         Layout.MAC_Payload_Last_Before_MIC
+         = Layout'Old.MAC_Payload_Last_Before_MIC
 
        --  Status is set to Success if and only if either a) there are no
        --  payload IEs to decode, or b) there is a valid payload IE list in
@@ -75,7 +81,7 @@ is
             and then
               (if Payload_IEs_Present
                then
-                 Info_Elements.Payloads.Nested_IE_Lists_Valid
+                 Info_Elements.Payloads.Payload_And_Nested_IE_Lists_Valid
                    (Headers.Decoder_Model.Get_MAC_Payload_Content_Excluding_MIC
                       (Frame),
                     Layout.MAC_Payload_First)))
@@ -84,6 +90,7 @@ is
          (if Status = Success
           then
             Layouts.Formal_Model.Layout_Matches_Model (Frame, Layout)
+            and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
 
             and then
               (if Payload_IEs_Present
@@ -97,7 +104,7 @@ is
                  --  The nested IE lists are valid for the payload IEs list in
                  --  the slice of the MAC payload up to Payload_IEs_Last
                  and then
-                   Info_Elements.Payloads.Nested_IE_Lists_Valid
+                   Info_Elements.Payloads.Payload_And_Nested_IE_Lists_Valid
                      (Frame
                         (Layout.MAC_Payload_First
                          .. Layout.Payload_IEs_Last))));

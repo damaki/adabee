@@ -1267,14 +1267,11 @@ is
          pragma Assert (SAP.Is_Valid_SCAN_Cfm (Request.SCAN, Confirm.SCAN));
 
          AdaBee.MAC.Frames.Headers.Decoders.Decode_MHR
-           (Buffer            => Rx_Frame,
-            MHR               => MHR,
-            Header_IE_First   => Frame_Layout.Header_IEs_First,
-            Header_IE_Last    => Frame_Layout.Header_IEs_Last,
-            MAC_Payload_First => Frame_Layout.MAC_Payload_First,
-            MAC_Payload_Last  => Frame_Layout.MAC_Payload_Last,
-            Has_Payload_IEs   => Has_Payload_IEs,
-            Result            => Status);
+           (Buffer          => Rx_Frame,
+            MHR             => MHR,
+            Layout          => Frame_Layout,
+            Has_Payload_IEs => Has_Payload_IEs,
+            Result          => Status);
 
          if Status /= Success
            or else MHR.Frame_Type /= Beacon

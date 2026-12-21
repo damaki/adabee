@@ -422,73 +422,85 @@ is
    ---------------------------
 
    procedure Decode_MHR_Header_IEs
-     (Buffer            : Byte_Array;
-      MHR               : Valid_MAC_Header;
-      MHR_Length        : Natural;
-      Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Positive;
-      MAC_Payload_Last  : out Natural;
-      Has_Payload_IEs   : out Boolean;
-      Result            : out Status_Code)
+     (Buffer          : Byte_Array;
+      MHR             : Valid_MAC_Header;
+      MHR_Length      : Natural;
+      Layout          : out Layouts.Frame_Layout;
+      Has_Payload_IEs : out Boolean;
+      Result          : out Status_Code)
    is
-      Last_Byte_Before_MIC    : Integer;
       Header_IE_List_Length   : Natural;
       Last_Header_IE_Position : Natural;
+      MIC_Length              : Natural;
 
       Last_Header_IE : AdaBee.MAC.Frames.Info_Elements.Headers.Header_Field;
 
    begin
       Model_Equivalence.Lemma_MHR_Length_Excluding_IEs_Equal (MHR, Buffer);
 
-      if Buffer'Length = MHR_Length then
+      Layout.Payload_IEs_Last := 0;
+
+      if MHR.Aux_Security_Header.Security_Enabled = Enabled then
+         MIC_Length :=
+           Natural
+             (Payloads.MIC_Length_LUT
+                (MHR.Aux_Security_Header.Security_Level));
+      else
+         MIC_Length := 0;
+      end if;
+
+      if Buffer'Length - (FCS_Length + MIC_Length) <= MHR_Length then
          Result := Malformed_Frame;
-         Header_IE_Last := 0;
-         MAC_Payload_First := 1;
-         MAC_Payload_Last := 0;
+         Layout.Header_IEs_First := 1;
+         Layout.Header_IEs_Last := 0;
+         Layout.MAC_Payload_First := 1;
+         Layout.MAC_Payload_Last := 0;
+         Layout.MAC_Payload_Last_Before_MIC := 0;
+         Layout.Frame_Payload_First := 1;
+         Layout.Frame_Payload_Last := 0;
          Has_Payload_IEs := False;
          return;
       end if;
 
+      Layout.Header_IEs_First := Buffer'First + MHR_Length;
+
       --  The length of the header IE list is not yet known, but it must end
       --  somewhere before the MIC + FCS fields.
 
-      if MHR.Aux_Security_Header.Security_Enabled = Enabled then
-         Last_Byte_Before_MIC :=
-           Buffer'Last
-           - (FCS_Length
-              + Natural
-                  (Payloads.MIC_Length_LUT
-                     (MHR.Aux_Security_Header.Security_Level)));
-      else
-         Last_Byte_Before_MIC := Buffer'Last - FCS_Length;
-      end if;
-
-      pragma
-        Assert
-          (Last_Byte_Before_MIC
-           = Buffer'Last
-             - (FCS_Length + Decoder_Model.Get_MIC_Length (Buffer)));
+      Layout.MAC_Payload_Last_Before_MIC :=
+        Buffer'Last - (FCS_Length + MIC_Length);
 
       --  Validate the header IE list and determine its length
 
       AdaBee.MAC.Frames.Info_Elements.Headers.Lists.Validate_IE_List
-        (Buffer  => Buffer (Buffer'First + MHR_Length .. Last_Byte_Before_MIC),
+        (Buffer  =>
+           Buffer
+             (Buffer'First + MHR_Length .. Layout.MAC_Payload_Last_Before_MIC),
          Length  => Header_IE_List_Length,
          Result  => Result,
          Last_IE => Last_Header_IE_Position);
 
       if Result /= Success then
-         Header_IE_Last := 0;
-         MAC_Payload_First := 1;
-         MAC_Payload_Last := 0;
+         Layout.Header_IEs_Last := 0;
+         Layout.MAC_Payload_First := 1;
+         Layout.MAC_Payload_Last := 0;
+         Layout.MAC_Payload_Last_Before_MIC := 0;
+         Layout.Frame_Payload_First := 1;
+         Layout.Frame_Payload_Last := 0;
          Has_Payload_IEs := False;
 
       else
-         Header_IE_Last :=
+
+         pragma
+           Assert
+             (Layout.MAC_Payload_Last_Before_MIC
+              = Buffer'First + (Decoder_Model.Get_MIC_Offset (Buffer) - 1));
+
+         Layout.Header_IEs_Last :=
            Buffer'First + MHR_Length + (Header_IE_List_Length - 1);
 
-         MAC_Payload_First := Header_IE_Last + 1;
-         MAC_Payload_Last := Buffer'Last - FCS_Length;
+         Layout.MAC_Payload_First := Layout.Header_IEs_Last + 1;
+         Layout.MAC_Payload_Last := Buffer'Last - FCS_Length;
 
          --  Check whether the MAC payload contains payload IEs
 
@@ -500,19 +512,35 @@ is
            Last_Header_IE.Element_ID
            = Info_Elements.Headers.Header_Termination_1_IE;
 
+         if Has_Payload_IEs then
+            Layout.Frame_Payload_First := 1;
+            Layout.Frame_Payload_Last := 0;
+         else
+            Layout.Frame_Payload_First := Layout.MAC_Payload_First;
+            Layout.Frame_Payload_Last := Layout.MAC_Payload_Last_Before_MIC;
+         end if;
+
          --  Help prove the postcondition
 
          Info_Elements.Headers.Lemmas.Lemma_Valid_IE_List_Preserved
-           (B1 => Buffer (Buffer'First + MHR_Length .. Last_Byte_Before_MIC),
-            B2 => Buffer (Buffer'First + MHR_Length .. Header_IE_Last),
+           (B1 =>
+              Buffer
+                (Buffer'First
+                 + MHR_Length
+                 .. Layout.MAC_Payload_Last_Before_MIC),
+            B2 => Buffer (Layout.Header_IEs_First .. Layout.Header_IEs_Last),
             X1 => Buffer'First + MHR_Length,
-            X2 => Buffer'First + MHR_Length);
+            X2 => Layout.Header_IEs_First);
 
          Info_Elements.Headers.Lemmas.Lemma_IE_List_Length_Preserved
-           (B1 => Buffer (Buffer'First + MHR_Length .. Last_Byte_Before_MIC),
-            B2 => Buffer (Buffer'First + MHR_Length .. Header_IE_Last),
+           (B1 =>
+              Buffer
+                (Buffer'First
+                 + MHR_Length
+                 .. Layout.MAC_Payload_Last_Before_MIC),
+            B2 => Buffer (Layout.Header_IEs_First .. Layout.Header_IEs_Last),
             X1 => Buffer'First + MHR_Length,
-            X2 => Buffer'First + MHR_Length);
+            X2 => Layout.Header_IEs_First);
       end if;
    end Decode_MHR_Header_IEs;
 
@@ -521,15 +549,12 @@ is
    --------------------------
 
    procedure Decode_MHR_Remaining
-     (Buffer            : Byte_Array;
-      MHR               : Valid_MAC_Header;
-      MHR_Length        : Natural;
-      Header_IE_First   : out Positive;
-      Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Positive;
-      MAC_Payload_Last  : out Natural;
-      Has_Payload_IEs   : out Boolean;
-      Result            : out Status_Code)
+     (Buffer          : Byte_Array;
+      MHR             : Valid_MAC_Header;
+      MHR_Length      : Natural;
+      Layout          : out Layouts.Frame_Layout;
+      Has_Payload_IEs : out Boolean;
+      Result          : out Status_Code)
    is
       MIC_Length : Natural;
    begin
@@ -544,25 +569,26 @@ is
             --  The MHR indicates an IE list is present, but there's no
             --  space for it in the frame.
 
-            Header_IE_First := 1;
-            Header_IE_Last := 0;
-            MAC_Payload_First := 1;
-            MAC_Payload_Last := 0;
+            Layout :=
+              (Header_IEs_First            => 1,
+               Header_IEs_Last             => 0,
+               MAC_Payload_First           => 1,
+               MAC_Payload_Last            => 0,
+               MAC_Payload_Last_Before_MIC => 0,
+               Payload_IEs_Last            => 0,
+               Frame_Payload_First         => 1,
+               Frame_Payload_Last          => 0);
             Has_Payload_IEs := False;
             Result := Malformed_Frame;
 
          else
-            Header_IE_First := Buffer'First + MHR_Length;
-
             Decode_MHR_Header_IEs
-              (Buffer            => Buffer,
-               MHR               => MHR,
-               MHR_Length        => MHR_Length,
-               Header_IE_Last    => Header_IE_Last,
-               MAC_Payload_First => MAC_Payload_First,
-               MAC_Payload_Last  => MAC_Payload_Last,
-               Has_Payload_IEs   => Has_Payload_IEs,
-               Result            => Result);
+              (Buffer          => Buffer,
+               MHR             => MHR,
+               MHR_Length      => MHR_Length,
+               Layout          => Layout,
+               Has_Payload_IEs => Has_Payload_IEs,
+               Result          => Result);
          end if;
 
       --  Ensure that the MHR doesn't run into the MIC or FCS.
@@ -580,20 +606,30 @@ is
          pragma Assert (MIC_Length = Decoder_Model.Get_MIC_Length (Buffer));
 
          if Buffer'Length < MHR_Length + MIC_Length + FCS_Length then
-            Header_IE_First := 1;
-            Header_IE_Last := 0;
-            MAC_Payload_First := 1;
-            MAC_Payload_Last := 0;
+            Layout :=
+              (Header_IEs_First            => 1,
+               Header_IEs_Last             => 0,
+               MAC_Payload_First           => 1,
+               MAC_Payload_Last            => 0,
+               MAC_Payload_Last_Before_MIC => 0,
+               Payload_IEs_Last            => 0,
+               Frame_Payload_First         => 1,
+               Frame_Payload_Last          => 0);
             Has_Payload_IEs := False;
             Result := Malformed_Frame;
 
          else
             --  No IE list is present, but a MAC payload might be present
 
-            Header_IE_First := 1;
-            Header_IE_Last := 0;
-            MAC_Payload_First := Buffer'First + MHR_Length;
-            MAC_Payload_Last := Buffer'Last - FCS_Length;
+            Layout.Header_IEs_First := 1;
+            Layout.Header_IEs_Last := 0;
+            Layout.Payload_IEs_Last := 0;
+            Layout.MAC_Payload_First := Buffer'First + MHR_Length;
+            Layout.MAC_Payload_Last := Buffer'Last - FCS_Length;
+            Layout.MAC_Payload_Last_Before_MIC :=
+              Layout.MAC_Payload_Last - MIC_Length;
+            Layout.Frame_Payload_First := Layout.MAC_Payload_First;
+            Layout.Frame_Payload_Last := Layout.MAC_Payload_Last_Before_MIC;
             Has_Payload_IEs := False;
             Result := Success;
          end if;
@@ -605,14 +641,11 @@ is
    ----------------
 
    procedure Decode_MHR
-     (Buffer            : Byte_Array;
-      MHR               : out MAC_Header;
-      Header_IE_First   : out Positive;
-      Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Positive;
-      MAC_Payload_Last  : out Natural;
-      Has_Payload_IEs   : out Boolean;
-      Result            : out Status_Code)
+     (Buffer          : Byte_Array;
+      MHR             : out MAC_Header;
+      Layout          : out Layouts.Frame_Layout;
+      Has_Payload_IEs : out Boolean;
+      Result          : out Status_Code)
    is
       MHR_Length : Natural;
    begin
@@ -620,23 +653,25 @@ is
 
       if Result = Success then
          Decode_MHR_Remaining
-           (Buffer            => Buffer,
-            MHR               => MHR,
-            MHR_Length        => MHR_Length,
-            Header_IE_First   => Header_IE_First,
-            Header_IE_Last    => Header_IE_Last,
-            MAC_Payload_First => MAC_Payload_First,
-            MAC_Payload_Last  => MAC_Payload_Last,
-            Has_Payload_IEs   => Has_Payload_IEs,
-            Result            => Result);
+           (Buffer          => Buffer,
+            MHR             => MHR,
+            MHR_Length      => MHR_Length,
+            Layout          => Layout,
+            Has_Payload_IEs => Has_Payload_IEs,
+            Result          => Result);
 
       else
          --  MHR decode failed
 
-         Header_IE_First := 1;
-         Header_IE_Last := 0;
-         MAC_Payload_First := 1;
-         MAC_Payload_Last := 0;
+         Layout :=
+           (Header_IEs_First            => 1,
+            Header_IEs_Last             => 0,
+            MAC_Payload_First           => 1,
+            MAC_Payload_Last            => 0,
+            MAC_Payload_Last_Before_MIC => 0,
+            Payload_IEs_Last            => 0,
+            Frame_Payload_First         => 1,
+            Frame_Payload_Last          => 0);
          Has_Payload_IEs := False;
       end if;
    end Decode_MHR;

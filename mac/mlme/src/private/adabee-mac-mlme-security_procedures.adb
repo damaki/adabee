@@ -505,6 +505,9 @@ is
            and then Layout.Header_IEs_Last = Layout_Old.Header_IEs_Last
            and then Layout.MAC_Payload_First = Layout_Old.MAC_Payload_First
            and then Layout.MAC_Payload_Last = Layout_Old.MAC_Payload_Last
+           and then
+             Layout.MAC_Payload_Last_Before_MIC
+             = Layout_Old.MAC_Payload_Last_Before_MIC
 
            and then
              (for all I in Frame'Range =>

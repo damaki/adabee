@@ -35,6 +35,10 @@ is
       --  Index of the last byte of the MAC payload field in the frame buffer.
       --  This is < MAC_Payload_First when the MAC payload is not present.
 
+      MAC_Payload_Last_Before_MIC : Natural;
+      --  Index of the last byte in the MAC payload field before the MIC field.
+      --  This is equal to MAC_Payload_Last if the MIC is not present.
+
       Payload_IEs_Last : Natural;
       --  Index of the last byte of the payload IEs in the frame buffer.
       --  This is < MAC_Payload_First when the payload IEs are not present.
@@ -56,8 +60,8 @@ is
    --  | FCF | SN | Addressing | Header | Payload |  Frame  | MIC | FCS |
    --  |     |    |   Fields   |   IEs  |   IEs   | Payload | MIC | FCS |
    --  +-----+----+------------+--------+---------+---------+-----+-----+
-   --  |       MAC Header (MHR)         |    MAC Payload    |           |
-   --  +--------------------------------+-------------------+-----------+
+   --  |       MAC Header (MHR)         |       MAC Payload       |     |
+   --  +--------------------------------+-------------------------+-----+
 
    ----------------
    -- Attributes --
@@ -180,8 +184,16 @@ is
                --  field.
                and then
                  (Layout.MAC_Payload_Last - Layout.MAC_Payload_First) + 1
-                 = Headers.Decoder_Model.Get_MAC_Payload_Length (Frame)))
-      with Pre => Headers.Decoder_Model.Is_MHR_Valid (Frame);
+                 = Headers.Decoder_Model.Get_MAC_Payload_Length (Frame)
+
+               and then
+                 Layout.MAC_Payload_Last_Before_MIC
+                 = Frame'First
+                   + (Headers.Decoder_Model.Get_MIC_Offset (Frame) - 1)))
+      with
+        Pre =>
+          Headers.Decoder_Model.Is_MHR_Valid (Frame)
+          and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame);
       --  Returns True if the MAC_Payload_First and MAC_Payload_Last indices
       --  correctly denote the MAC Payload field in the frame, according to
       --  the decoder model's view of the frame.
@@ -243,7 +255,8 @@ is
       with
         Pre =>
           Headers.Decoder_Model.Is_MHR_Valid (Frame)
-          and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame);
+          and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
+          and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame);
       --  Returns True if the Frame_Payload_First and Frame_Payload_Last
       --  indices correctly denotes the Frame Payload part of the frame
       --  according to the decode model's view of the frame.
@@ -257,7 +270,8 @@ is
       with
         Pre =>
           Headers.Decoder_Model.Is_MHR_Valid (Frame)
-          and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame);
+          and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
+          and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame);
       --  Returns True if all fields in Layout correctly denote the positions
       --  of their respective parts of the frame according to the decoder
       --  model's view of the frame.

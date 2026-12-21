@@ -6,6 +6,7 @@
 with AdaBee.MAC.Frames.Headers.Decoder_Model;
 with AdaBee.MAC.Frames.Headers.Encoder_Model;
 with AdaBee.MAC.Frames.Info_Elements.Headers;
+with AdaBee.MAC.Frames.Layouts;
 
 --  @summary
 --  Utilities for decoding the MAC header (MHR) part of the frame.
@@ -58,14 +59,12 @@ is
    --    any other value to indicate an error.
 
    procedure Decode_MHR_Header_IEs
-     (Buffer            : Byte_Array;
-      MHR               : Valid_MAC_Header;
-      MHR_Length        : Natural;
-      Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Positive;
-      MAC_Payload_Last  : out Natural;
-      Has_Payload_IEs   : out Boolean;
-      Result            : out Status_Code)
+     (Buffer          : Byte_Array;
+      MHR             : Valid_MAC_Header;
+      MHR_Length      : Natural;
+      Layout          : out Layouts.Frame_Layout;
+      Has_Payload_IEs : out Boolean;
+      Result          : out Status_Code)
    with
      Global => null,
      Pre    =>
@@ -75,41 +74,27 @@ is
        and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer)
        and then Decoder_Model.Is_Header_IEs_Present (Buffer),
      Post   =>
-       (Result = Success) = Decoder_Model.Is_Header_IEs_Valid (Buffer)
+       (Result = Success)
+       = (Decoder_Model.Is_Header_IEs_Valid (Buffer)
+          and then Decoder_Model.Is_MAC_Payload_Valid (Buffer))
 
        and then
          (if Result = Success
           then
-            Header_IE_Last in Buffer'Range
-            --  MAC payload first/last indices denote the range of Buffer that
-            --  contains the MAC payload.
+            Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
+              (Buffer, Layout)
             and then
-              MAC_Payload_First
-              = Buffer'First + Decoder_Model.Get_MAC_Payload_Offset (Buffer)
-            and then MAC_Payload_Last = Buffer'Last - FCS_Length
+              Layouts.Formal_Model.MAC_Payload_Layout_Matches_Model
+                (Buffer, Layout)
+            and then
+              Layouts.Formal_Model.Layout_Header_IEs_Valid (Buffer, Layout)
+            and then
+              (if not Has_Payload_IEs
+               then Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
 
-            --  Header_IE_Last is set to the index of the last byte of the
-            --  header IE list.
-            and then
-              Header_IE_Last
-              = Buffer'First
-                + Decoder_Model.Get_Header_IEs_Offset (Buffer)
-                + (Decoder_Model.Get_Header_IEs_Length (Buffer) - 1)
-
-            --  Valid_IE_List also holds for the slice of Buffer that exactly
-            --  fits the header IE list.
-            and then
-              Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
-                (Buffer
-                   (Buffer'First
-                    + Decoder_Model.Get_Header_IEs_Offset (Buffer)
-                    .. Header_IE_Last))
             and then
               Info_Elements.Headers.Lists.Formal_Model.IE_List_Length
-                (Buffer
-                   (Buffer'First
-                    + Decoder_Model.Get_Header_IEs_Offset (Buffer)
-                    .. Header_IE_Last))
+                (Buffer (Layout.Header_IEs_First .. Layout.Header_IEs_Last))
               = Decoder_Model.Get_Header_IEs_Length (Buffer)
 
             --  Has_Payload_IEs denotes whether a payload IE list is present
@@ -132,12 +117,9 @@ is
    --  @param MHR The MAC header data that was previously decoded.
    --  @param MHR_Length The length of the MHR up to (and including) the
    --    auxiliary security header (i.e. excluding the header IEs).
-   --  @param Header_IE_Last The index in Buffer of the last byte of the header
-   --    IE list.
-   --  @param MAC_Payload_First The index in Buffer of the first byte of the
-   --    MAC payload.
-   --  @param MAC_Payload_Last The index in Buffer of the last byte of the MAC
-   --    payload.
+   --  @param Layout If the header IE list was decoded successfully, then the
+   --    ranges of the header IEs and MAC payload parts of the frame buffer are
+   --    stored here.
    --  @param Has_Payload_IEs This is set to true if the header IE list
    --    indicates that the MAC payload contains payload IEs. Specifically,
    --    this is set to True when the header IEs is terminated by a
@@ -148,15 +130,12 @@ is
    --    if the frame is malformed.
 
    procedure Decode_MHR_Remaining
-     (Buffer            : Byte_Array;
-      MHR               : Valid_MAC_Header;
-      MHR_Length        : Natural;
-      Header_IE_First   : out Positive;
-      Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Positive;
-      MAC_Payload_Last  : out Natural;
-      Has_Payload_IEs   : out Boolean;
-      Result            : out Status_Code)
+     (Buffer          : Byte_Array;
+      MHR             : Valid_MAC_Header;
+      MHR_Length      : Natural;
+      Layout          : out Layouts.Frame_Layout;
+      Has_Payload_IEs : out Boolean;
+      Result          : out Status_Code)
    with
      Global => null,
      Pre    =>
@@ -164,8 +143,10 @@ is
        and then MHR_Length = Decoder_Model.MHR_Length_Excluding_IEs (Buffer)
        and then Buffer'Length >= Encoder_Model.MHR_Length_Excluding_IEs (MHR)
        and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer),
-     Post                   =>
-       (Result = Success) = Decoder_Model.Is_MHR_Valid (Buffer)
+     Post   =>
+       (Result = Success)
+       = (Decoder_Model.Is_MHR_Valid (Buffer)
+          and then Decoder_Model.Is_MAC_Payload_Valid (Buffer))
 
        and then
          (if Result = Success
@@ -173,43 +154,17 @@ is
             Is_Valid (MHR)
             and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer)
 
-            --  If header IEs are present, then the range
-            --  Header_IE_First .. Header_IE_Last in Buffer contains the
-            --  IE list.
             and then
-              (Header_IE_First <= Header_IE_Last) = (MHR.IE_Present = Present)
+              Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
+                (Buffer, Layout)
             and then
-              (if MHR.IE_Present = Present
-               then
-                 Header_IE_First
-                 = Buffer'First + Decoder_Model.Get_Header_IEs_Offset (Buffer)
-                 and then
-                   (Header_IE_Last - Header_IE_First) + 1
-                   = Decoder_Model.Get_Header_IEs_Length (Buffer)
-                 and then
-                   Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
-                     (Buffer (Header_IE_First .. Header_IE_Last))
-                 and then
-                   (Header_IE_Last - Header_IE_First) + 1
-                   = Info_Elements.Headers.Lists.Formal_Model.IE_List_Length
-                       (Buffer (Header_IE_First .. Header_IE_Last)))
-
-            --  If a MAC payload is present, then the range
-            --  MAC_Payload_First .. MAC_Payload_Last in Buffer contains the
-            --  MAC payload
+              Layouts.Formal_Model.MAC_Payload_Layout_Matches_Model
+                (Buffer, Layout)
             and then
-              (MAC_Payload_First <= MAC_Payload_Last)
-              = Decoder_Model.Is_MAC_Payload_Present (Buffer)
+              Layouts.Formal_Model.Layout_Header_IEs_Valid (Buffer, Layout)
             and then
-              (if Decoder_Model.Is_MAC_Payload_Present (Buffer)
-               then
-                 MAC_Payload_First
-                 = Buffer'First + Decoder_Model.Get_MAC_Payload_Offset (Buffer)
-                 and then
-                   MAC_Payload_Last
-                   = Buffer'First
-                     + Decoder_Model.Get_MAC_Payload_Offset (Buffer)
-                     + (Decoder_Model.Get_MAC_Payload_Length (Buffer) - 1))
+              (if not Has_Payload_IEs
+               then Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
 
             --  Has_Payload_IEs is correctly set according to the formal model
             and then
@@ -220,15 +175,9 @@ is
    --
    --  @param Buffer Buffer containing the entire MAC frame to be decoded.
    --  @param MHR Contains the previously decoded MAC header data.
-   --  @param Header_IE_First The index in Buffer of the first byte of the
-   --    header IE list. This is valid only if MHR.IE_Present = Present
-   --  @param Header_IE_Last The index in Buffer of the last byte of the header
-   --    IE list. This is valid only if MHR.IE_Present = Present
-   --  @param MAC_Payload_First The index in Buffer of the first byte of the
-   --    MAC payload.
-   --  @param MAC_Payload_Last The index in Buffer of the last byte of the MAC
-   --    payload. If the frame does not contain a payload, then this is set to
-   --    a value less than MAC_Payload_First.
+   --  @param Layout If the MHR was decoded successfully, then the ranges of
+   --    the header IEs and MAC payload parts of the frame buffer are stored
+   --    here.
    --  @param Has_Payload_IEs This is set to true if the header IE list
    --    indicates that the MAC payload contains payload IEs. Specifically,
    --    this is set to True when the header IEs is terminated by a
@@ -239,20 +188,19 @@ is
    --    if the frame is malformed.
 
    procedure Decode_MHR
-     (Buffer            : Byte_Array;
-      MHR               : out MAC_Header;
-      Header_IE_First   : out Positive;
-      Header_IE_Last    : out Natural;
-      MAC_Payload_First : out Positive;
-      MAC_Payload_Last  : out Natural;
-      Has_Payload_IEs   : out Boolean;
-      Result            : out Status_Code)
+     (Buffer          : Byte_Array;
+      MHR             : out MAC_Header;
+      Layout          : out Layouts.Frame_Layout;
+      Has_Payload_IEs : out Boolean;
+      Result          : out Status_Code)
    with
      Global                 => null,
      Relaxed_Initialization => MHR,
      Pre                    => Buffer'Length > 0 and then not MHR'Constrained,
      Post                   =>
-       (Result = Success) = Decoder_Model.Is_MHR_Valid (Buffer)
+       (Result = Success)
+       = (Decoder_Model.Is_MHR_Valid (Buffer)
+          and then Decoder_Model.Is_MAC_Payload_Valid (Buffer))
 
        and then
          (if Result = Success
@@ -261,43 +209,17 @@ is
             and then Is_Valid (MHR)
             and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer)
 
-            --  If header IEs are present, then the range
-            --  Header_IE_First .. Header_IE_Last in Buffer contains the
-            --  IE list.
             and then
-              (Header_IE_First <= Header_IE_Last) = (MHR.IE_Present = Present)
+              Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
+                (Buffer, Layout)
             and then
-              (if MHR.IE_Present = Present
-               then
-                 Header_IE_First
-                 = Buffer'First + Decoder_Model.Get_Header_IEs_Offset (Buffer)
-                 and then
-                   (Header_IE_Last - Header_IE_First) + 1
-                   = Decoder_Model.Get_Header_IEs_Length (Buffer)
-                 and then
-                   Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
-                     (Buffer (Header_IE_First .. Header_IE_Last))
-                 and then
-                   (Header_IE_Last - Header_IE_First) + 1
-                   = Info_Elements.Headers.Lists.Formal_Model.IE_List_Length
-                       (Buffer (Header_IE_First .. Header_IE_Last)))
-
-            --  If a MAC payload is present, then the range
-            --  MAC_Payload_First .. MAC_Payload_Last in Buffer contains the
-            --  MAC payload
+              Layouts.Formal_Model.MAC_Payload_Layout_Matches_Model
+                (Buffer, Layout)
             and then
-              (MAC_Payload_First <= MAC_Payload_Last)
-              = Decoder_Model.Is_MAC_Payload_Present (Buffer)
+              Layouts.Formal_Model.Layout_Header_IEs_Valid (Buffer, Layout)
             and then
-              (if Decoder_Model.Is_MAC_Payload_Present (Buffer)
-               then
-                 MAC_Payload_First
-                 = Buffer'First + Decoder_Model.Get_MAC_Payload_Offset (Buffer)
-                 and then
-                   MAC_Payload_Last
-                   = Buffer'First
-                     + Decoder_Model.Get_MAC_Payload_Offset (Buffer)
-                     + (Decoder_Model.Get_MAC_Payload_Length (Buffer) - 1))
+              (if not Has_Payload_IEs
+               then Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
 
             --  Has_Payload_IEs is correctly set according to the formal model
             and then
@@ -312,15 +234,9 @@ is
    --
    --  @param Buffer Buffer containing the entire MAC frame to be decoded.
    --  @param MHR The MAC header data are written here.
-   --  @param Header_IE_First The index in Buffer of the first byte of the
-   --    header IE list. This is valid only if MHR.IE_Present = Present
-   --  @param Header_IE_Last The index in Buffer of the last byte of the header
-   --    IE list. This is valid only if MHR.IE_Present = Present
-   --  @param MAC_Payload_First The index in Buffer of the first byte of the
-   --    MAC payload.
-   --  @param MAC_Payload_Last The index in Buffer of the last byte of the MAC
-   --    payload. If the frame does not contain a payload, then this is set to
-   --    a value less than MAC_Payload_First.
+   --  @param Layout If the MHR was decoded successfully, then the ranges of
+   --    the header IEs and MAC payload parts of the frame buffer are stored
+   --    here.
    --  @param Has_Payload_IEs This is set to true if the header IE list
    --    indicates that the MAC payload contains payload IEs. Specifically,
    --    this is set to True when the header IEs is terminated by a

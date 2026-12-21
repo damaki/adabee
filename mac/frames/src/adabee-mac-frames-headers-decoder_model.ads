@@ -1210,12 +1210,13 @@ is
    --  (if present).
 
    function Get_MIC_Offset (Frame : Byte_Array) return Natural
-   is (Get_Frame_Payload_Offset (Frame) + Get_Frame_Payload_Length (Frame))
+   is (Frame'Length - (FCS_Length + Get_MIC_Length (Frame)))
    with
      Pre =>
        Security_Control_Valid (Frame)
        and then Is_Header_IEs_Valid (Frame)
-       and then Is_Payload_IE_Valid (Frame);
+       and then Frame'Length - FCS_Length >= Get_MAC_Payload_Offset (Frame)
+       and then Get_MAC_Payload_Length (Frame) >= Get_MIC_Length (Frame);
    --  Get the offset of the Message Integrity Code (MIC) relative to the start
    --  of the frame.
    --
@@ -1295,16 +1296,17 @@ is
    --------------------------
 
    --  The MAC payload is considered valid when it is large enough to store
-   --  at least the Payload IEs and MIC fields.
+   --  at least the MIC field.
 
    function Is_MAC_Payload_Valid (Frame : Byte_Array) return Boolean
    is (Is_MHR_Valid (Frame)
-       and then Is_Payload_IE_Valid (Frame)
-       and then
-         Get_MAC_Payload_Length (Frame)
-         - Get_Payload_IE_Length (Frame)
-         - Get_MIC_Length (Frame)
-         >= 0);
+       and then Get_MAC_Payload_Length (Frame) - Get_MIC_Length (Frame) >= 0);
+   --  Returns True if the length of the MAC payload field is large enough
+   --  to store at least the MIC field.
+   --
+   --  This does not check whether the MAC payload contains a valid payload IE
+   --  list (if the MHR indicates that one is present). The validity of the
+   --  payload IE list is modelled by Is_Payload_IE_Valid.
 
 private
 
