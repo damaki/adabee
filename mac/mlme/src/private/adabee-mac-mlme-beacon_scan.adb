@@ -12,7 +12,6 @@ with AdaBee.MAC.Frames.Headers.Encoder_Model;
 with AdaBee.MAC.Frames.Info_Elements.Headers;
 with AdaBee.MAC.Frames.Info_Elements.Payloads;
 with AdaBee.MAC.Frames.Layouts;
-with AdaBee.MAC.Frames.Payloads;
 with AdaBee.MAC.Frames.MAC_Commands.Beacon_Requests;
 with AdaBee.MAC.MLME.Metrics;
 with AdaBee.MAC.MLME.PIB;
@@ -552,9 +551,6 @@ is
       Unused_1 : Positive;
       Unused_2 : Natural;
 
-      Frame_Payload_First : Positive;
-      Frame_Payload_Last  : Natural;
-
       GTS_Spec : Frames.Beacons.GTS_Specification_Field
       with Relaxed_Initialization;
 
@@ -647,12 +643,11 @@ is
 
       if PAN_Descriptor.Beacon_Type = Beacon then
 
-         Frame_Payload_First := Layout.MAC_Payload_First;
-         Frame_Payload_Last := Layout.MAC_Payload_Last_Before_MIC;
-
          Frames.Beacons.Decode_Legacy_Beacon_Info
            (Frame_Payload              =>
-              Rx_Frame (Frame_Payload_First .. Frame_Payload_Last),
+              Rx_Frame
+                (Layout.MAC_Payload_First
+                 .. Layout.MAC_Payload_Last_Before_MIC),
             Superframe_Spec            => PAN_Descriptor.Superframe_Spec,
             GTS_Spec                   => GTS_Spec,
             Pending_Address_Spec       => PAN_Descriptor.Pending_Address_Spec,
@@ -1471,6 +1466,9 @@ is
                Security_Status => Security_Status);
 
          end if;
+
+         pragma Unreferenced (Beacon_Payload_First);
+         pragma Unreferenced (Beacon_Payload_Last);
 
       end Update_SCAN_Cfm;
 

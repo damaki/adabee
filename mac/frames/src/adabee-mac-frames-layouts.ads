@@ -252,7 +252,9 @@ is
                and then
                  Layout.MAC_Payload_Last_Before_MIC
                  = Frame'First
-                   + (Headers.Decoder_Model.Get_MIC_Offset (Frame) - 1)))
+                   + (Headers.Decoder_Model.Get_MIC_Offset (Frame) - 1)
+             else
+               Layout.MAC_Payload_Last_Before_MIC <= Layout.MAC_Payload_Last))
       with
         Relaxed_Initialization => Layout,
         Pre                    =>
