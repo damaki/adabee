@@ -41,7 +41,7 @@ release.runtime_checks = "None"
 [[depends-on]]
 adabee_mac_frames = "*"
 adabee_phy = "*"
-libsap = "~0.3.0"
+libsap = "~0.4.0"
 
 [configuration.variables]
 
