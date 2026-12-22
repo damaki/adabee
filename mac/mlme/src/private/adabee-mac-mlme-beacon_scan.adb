@@ -648,16 +648,7 @@ is
       if PAN_Descriptor.Beacon_Type = Beacon then
 
          Frame_Payload_First := Layout.MAC_Payload_First;
-
-         if MHR.Aux_Security_Header.Security_Enabled = Enabled then
-            Frame_Payload_Last :=
-              Layout.MAC_Payload_Last
-              - Natural
-                  (Frames.Payloads.MIC_Length_LUT
-                     (MHR.Aux_Security_Header.Security_Level));
-         else
-            Frame_Payload_Last := Layout.MAC_Payload_Last;
-         end if;
+         Frame_Payload_Last := Layout.MAC_Payload_Last_Before_MIC;
 
          Frames.Beacons.Decode_Legacy_Beacon_Info
            (Frame_Payload              =>

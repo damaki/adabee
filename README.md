@@ -3,8 +3,9 @@
 AdaBee is an experiment to write an IEEE 802.15.4 protocol stack in Ada and SPARK.
 
 It is currently very much a work in progress. There is currently a fully
-functional radio driver (PHY) for the nRF52840 and some MAC layer facilties
-for encoding/decoding packets.
+functional radio driver (PHY) for the nRF52840 and some based MAC layer services
+for channel scanning and getting/setting MAC "PAN Information Base" (PIB)
+attributes.
 
 The goal is to target the gold level of SPARK. This gives formal, mathmatical
 proof of:

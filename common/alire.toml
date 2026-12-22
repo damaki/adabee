@@ -8,3 +8,6 @@ maintainers-logins = ["damaki"]
 licenses = "Apache-2.0"
 website = ""
 tags = []
+
+[build-switches]
+"*".ada_version = "Ada2022"

@@ -20,16 +20,18 @@ SPARKLIB_MODE = "light"
 
 [[depends-on]]
 adabee_mlme = "*"
-light_tasking_nrf52840 = "^16.1.0"
+adabee_phy_nrf52840 = "*"
+light_tasking_nrf52840 = "^16.0.0"
 
 [[pins]]
+adabee_common = { path = "../../../common" }
+adabee_mac_frames = { path = "../../../mac/frames" }
 adabee_mlme = { path = "../../../mac/mlme" }
+adabee_phy_nrf52840 = { path = "../../../phy/nrf52840" }
 
 [configuration.values]
-adabee_phy.Driver = "nRF52840"
-
-# Allow up to 5 beacons to be saved in the MLME-SCAN.confirm primitive
-adabee_mlme.MLME_SCAN_Cfm_Max_PAN_Descriptors = 5
+# Set max. number of beacons to be saved in the MLME-SCAN.confirm primitive
+adabee_mlme.MLME_SCAN_Cfm_Max_PAN_Descriptors = 10
 
 # Use Segger RTT to output the example's logging data
 # The J-Link RTT Viewer can be used to read the output from the nRF52840 DK

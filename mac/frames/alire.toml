@@ -40,9 +40,7 @@ release.runtime_checks = "None"
 
 [[depends-on]]
 adabee_common = "*"
-
-[[pins]]
-adabee_common = { path='../../common' }
+gnatprove = "^16.2.0"
 
 [[depends-on]]
 sparklib = "^16.1.0"

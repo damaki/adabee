@@ -10,7 +10,7 @@ with Ada.Unchecked_Conversion;
 with System;
 with System.Machine_Code; use System.Machine_Code;
 
-with Adabee_Phy_Config;
+with Adabee_Phy_Nrf52840_Config;
 
 with NRF52840;       use NRF52840;
 with NRF52840.EGU;   use NRF52840.EGU;
@@ -992,8 +992,8 @@ package body AdaBee.PHY is
       Nordic_Semi_OUI : constant Bits_24 := 16#F4CE36#;
 
       Vendor_OUI : constant Bits_24 :=
-        (if Adabee_Phy_Config.Vendor_OUI >= 0
-         then Adabee_Phy_Config.Vendor_OUI
+        (if Adabee_Phy_Nrf52840_Config.Vendor_OUI >= 0
+         then Adabee_Phy_Nrf52840_Config.Vendor_OUI
          else Nordic_Semi_OUI);
 
       type EUI64_Type is record

@@ -68,11 +68,9 @@ begin
                   SCAN =>
                     (Scan_Type          => ED,
                      Scan_Channels      => [11 .. 26 => True, others => False],
-                     Scan_Duration      => 31_250,
+                     Scan_Duration      => 31_250
                      --  31.25 ksym = 0.5 seconds per channel
-                     Link_Quality_Scan  => True,
-                     PAN_ID_Suppressed  => True,
-                     Seq_Num_Suppressed => True));
+                     ));
             end Build_MLME_SCAN_Req;
 
             procedure Build_Request is new

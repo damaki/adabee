@@ -13,14 +13,16 @@ executables = ["rx_nrf52840"]
 
 [build-switches]
 "*".ada_version = "Ada2022"
+release.runtime_checks = "None"
 
 [[depends-on]]
-adabee_phy = "*"
+adabee_phy_nrf52840 = "*"
 light_tasking_nrf52840 = "^16.0.0"
-gnatprove = "^16"
-
-[[pins]]
-adabee_phy = { path = "../../../phy" }
 
 [configuration.values]
-adabee_phy.Driver = "nRF52840"
+light_tasking_nrf52840.Text_IO = "Segger_RTT"
+light_tasking_nrf52840.Text_IO_RTT_Mode = "Block_When_Full"
+
+[[pins]]
+adabee_common = { path = "../../../common" }
+adabee_phy_nrf52840 = { path = "../../../phy/nrf52840" }

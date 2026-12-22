@@ -1,5 +1,5 @@
-name = "adabee_phy"
-description = "Physical layer driver for the AdaBee protocol stack"
+name = "adabee_phy_nrf52840"
+description = "AdaBee physical layer (PHY) driver for the nRF52840"
 version = "0.1.0-dev"
 
 authors = ["Daniel King"]
@@ -8,6 +8,11 @@ maintainers-logins = ["damaki"]
 licenses = "Apache-2.0"
 website = ""
 tags = []
+
+provides = ["adabee_phy=1"]
+
+[[forbids]]
+adabee_phy = "*"
 
 [build-switches]
 "*".ada_version = "Ada2022"
@@ -38,11 +43,7 @@ tags = []
 release.style_checks = "No"
 
 [[depends-on]]
-adabee_common = "~0.1.0-dev"
-
-[[pins]]
-adabee_common = { path='../common' }
+adabee_common = "*"
 
 [configuration.variables]
-Driver = {type = "Enum", values = ["stub", "nRF52840"], default = "stub"}
 Vendor_OUI = { type = "Integer", first = -1, last = 0xFFFFFF, default = -1 }

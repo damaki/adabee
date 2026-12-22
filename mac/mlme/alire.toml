@@ -43,10 +43,6 @@ adabee_mac_frames = "*"
 adabee_phy = "*"
 libsap = "~0.3.0"
 
-[[pins]]
-adabee_mac_frames = { path="../frames" }
-adabee_phy = { path="../../phy" }
-
 [configuration.variables]
 
 # Configures the maximum number of PAN descriptors that can be stored in a
