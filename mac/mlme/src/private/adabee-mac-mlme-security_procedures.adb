@@ -325,7 +325,7 @@ is
       with Ghost;
 
       Layout_Old : constant AdaBee.MAC.Frames.Layouts.Frame_Layout := Layout
-      with Ghost;
+      with Ghost, Relaxed_Initialization;
 
       PAN_ID              : AdaBee.MAC.Frames.Headers.PAN_ID_Field;
       Key_Index           :
@@ -500,6 +500,14 @@ is
            and then Key_Index in PIB.Sec_DB.Sec_Key_ID_Lookup_List'Range
            and then Device_Index in PIB.Sec_DB.Sec_Device_List'Range
            and then MHR.Aux_Security_Header.Security_Level /= None
+
+           and then Layout'Initialized
+
+           and then Layout_Old.Header_IEs_First'Initialized
+           and then Layout_Old.Header_IEs_Last'Initialized
+           and then Layout_Old.MAC_Payload_First'Initialized
+           and then Layout_Old.MAC_Payload_Last'Initialized
+           and then Layout_Old.MAC_Payload_Last_Before_MIC'Initialized
 
            and then Layout.Header_IEs_First = Layout_Old.Header_IEs_First
            and then Layout.Header_IEs_Last = Layout_Old.Header_IEs_Last

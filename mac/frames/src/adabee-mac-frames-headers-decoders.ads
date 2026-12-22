@@ -66,14 +66,15 @@ is
       Has_Payload_IEs : out Boolean;
       Result          : out Status_Code)
    with
-     Global => null,
-     Pre    =>
+     Global                 => null,
+     Relaxed_Initialization => Layout,
+     Pre                    =>
        Decoder_Model.Is_MHR_Valid_Excluding_IEs (Buffer)
        and then MHR_Length = Decoder_Model.MHR_Length_Excluding_IEs (Buffer)
        and then Buffer'Length >= Encoder_Model.MHR_Length_Excluding_IEs (MHR)
        and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer)
        and then Decoder_Model.Is_Header_IEs_Present (Buffer),
-     Post   =>
+     Post                   =>
        (Result = Success)
        = (Decoder_Model.Is_Header_IEs_Valid (Buffer)
           and then Decoder_Model.Is_MAC_Payload_Valid (Buffer))
@@ -81,8 +82,15 @@ is
        and then
          (if Result = Success
           then
-            Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
-              (Buffer, Layout)
+            Layout.Header_IEs_First'Initialized
+            and then Layout.Header_IEs_Last'Initialized
+            and then Layout.MAC_Payload_First'Initialized
+            and then Layout.MAC_Payload_Last'Initialized
+            and then Layout.MAC_Payload_Last_Before_MIC'Initialized
+
+            and then
+              Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
+                (Buffer, Layout)
             and then
               Layouts.Formal_Model.MAC_Payload_Layout_Matches_Model
                 (Buffer, Layout)
@@ -90,7 +98,10 @@ is
               Layouts.Formal_Model.Layout_Header_IEs_Valid (Buffer, Layout)
             and then
               (if not Has_Payload_IEs
-               then Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
+               then
+                 Layout'Initialized
+                 and then
+                   Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
 
             and then
               Info_Elements.Headers.Lists.Formal_Model.IE_List_Length
@@ -137,13 +148,14 @@ is
       Has_Payload_IEs : out Boolean;
       Result          : out Status_Code)
    with
-     Global => null,
-     Pre    =>
+     Global                 => null,
+     Relaxed_Initialization => Layout,
+     Pre                    =>
        Decoder_Model.Is_MHR_Valid_Excluding_IEs (Buffer)
        and then MHR_Length = Decoder_Model.MHR_Length_Excluding_IEs (Buffer)
        and then Buffer'Length >= Encoder_Model.MHR_Length_Excluding_IEs (MHR)
        and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer),
-     Post   =>
+     Post                   =>
        (Result = Success)
        = (Decoder_Model.Is_MHR_Valid (Buffer)
           and then Decoder_Model.Is_MAC_Payload_Valid (Buffer))
@@ -153,6 +165,12 @@ is
           then
             Is_Valid (MHR)
             and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer)
+
+            and then Layout.Header_IEs_First'Initialized
+            and then Layout.Header_IEs_Last'Initialized
+            and then Layout.MAC_Payload_First'Initialized
+            and then Layout.MAC_Payload_Last'Initialized
+            and then Layout.MAC_Payload_Last_Before_MIC'Initialized
 
             and then
               Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
@@ -164,7 +182,10 @@ is
               Layouts.Formal_Model.Layout_Header_IEs_Valid (Buffer, Layout)
             and then
               (if not Has_Payload_IEs
-               then Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
+               then
+                 Layout'Initialized
+                 and then
+                   Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
 
             --  Has_Payload_IEs is correctly set according to the formal model
             and then
@@ -195,7 +216,7 @@ is
       Result          : out Status_Code)
    with
      Global                 => null,
-     Relaxed_Initialization => MHR,
+     Relaxed_Initialization => (MHR, Layout),
      Pre                    => Buffer'Length > 0 and then not MHR'Constrained,
      Post                   =>
        (Result = Success)
@@ -209,6 +230,12 @@ is
             and then Is_Valid (MHR)
             and then Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Buffer)
 
+            and then Layout.Header_IEs_First'Initialized
+            and then Layout.Header_IEs_Last'Initialized
+            and then Layout.MAC_Payload_First'Initialized
+            and then Layout.MAC_Payload_Last'Initialized
+            and then Layout.MAC_Payload_Last_Before_MIC'Initialized
+
             and then
               Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
                 (Buffer, Layout)
@@ -219,7 +246,10 @@ is
               Layouts.Formal_Model.Layout_Header_IEs_Valid (Buffer, Layout)
             and then
               (if not Has_Payload_IEs
-               then Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
+               then
+                 Layout'Initialized
+                 and then
+                   Layouts.Formal_Model.Layout_Matches_Model (Buffer, Layout))
 
             --  Has_Payload_IEs is correctly set according to the formal model
             and then

@@ -25,15 +25,20 @@ is
       Frame_Counter : Security_Types.Frame_Counter_Number;
       Status        : out Status_Code)
    with
-     Global =>
-       (In_Out   => AdaBee.Crypto.Crypto_Engine),
-     Pre    =>
+     Relaxed_Initialization => Layout,
+     Global                 => (In_Out => AdaBee.Crypto.Crypto_Engine),
+     Pre                    =>
        Frames.Headers.Decoder_Model.Is_MHR_Valid (Frame)
        and then
          Frame'Length
          >= Frames.Headers.Encoder_Model.MHR_Length_Excluding_IEs (MHR)
        and then
          Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Frame)
+       and then Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then Layout.MAC_Payload_Last_Before_MIC'Initialized
        and then
          Frames.Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
            (Frame, Layout)
@@ -43,7 +48,7 @@ is
        and then MHR.Aux_Security_Header.Security_Enabled = Enabled
        and then MHR.Aux_Security_Header.Security_Level not in None | Reserved
        and then not Key.Contains_Key_Data,
-     Post   =>
+     Post                   =>
        (for all I in Frame'Range =>
           (if I not in Layout.MAC_Payload_First .. Layout.MAC_Payload_Last
            then Frame (I) = Frame'Old (I)))

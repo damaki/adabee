@@ -68,43 +68,89 @@ is
    ----------------
 
    function Has_Header_IEs (Layout : Frame_Layout) return Boolean
-   is (Layout.Header_IEs_Last >= Layout.Header_IEs_First);
+   is (Layout.Header_IEs_Last >= Layout.Header_IEs_First)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized;
    --  Returns True if the header IE list is not empty in the frame layout
 
    function Has_MAC_Payload (Layout : Frame_Layout) return Boolean
-   is (Layout.MAC_Payload_Last >= Layout.MAC_Payload_First);
+   is (Layout.MAC_Payload_Last >= Layout.MAC_Payload_First)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized;
    --  Returns True if the MAC payload is not empty in the frame layout
 
    function Has_Payload_IEs (Layout : Frame_Layout) return Boolean
-   is (Layout.Payload_IEs_Last >= Layout.MAC_Payload_First);
+   is (Layout.Payload_IEs_Last >= Layout.MAC_Payload_First)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.MAC_Payload_First'Initialized
+       and then Layout.Payload_IEs_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns True if the payload IE list is not empty in the frame layout
 
    function Has_Frame_Payload (Layout : Frame_Layout) return Boolean
-   is (Layout.Frame_Payload_First <= Layout.Frame_Payload_Last);
+   is (Layout.Frame_Payload_First <= Layout.Frame_Payload_Last)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.Frame_Payload_First'Initialized
+       and then Layout.Frame_Payload_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns True if the frame payload is not empty in the frame layout
 
    function Header_IEs_Length (Layout : Frame_Layout) return Natural
    is (if Has_Header_IEs (Layout)
        then (Layout.Header_IEs_Last - Layout.Header_IEs_First) + 1
-       else 0);
+       else 0)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns the length (in bytes) of the header IEs part of the frame
 
    function MAC_Payload_Length (Layout : Frame_Layout) return Natural
    is (if Has_MAC_Payload (Layout)
        then (Layout.MAC_Payload_Last - Layout.MAC_Payload_First) + 1
-       else 0);
+       else 0)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns the length (in bytes) of the MAC payload part of the frame
 
    function Payload_IEs_Length (Layout : Frame_Layout) return Natural
    is (if Has_Payload_IEs (Layout)
        then (Layout.Payload_IEs_Last - Layout.MAC_Payload_First) + 1
-       else 0);
+       else 0)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.MAC_Payload_First'Initialized
+       and then Layout.Payload_IEs_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns the length (in bytes) of the payload IEs part of the frame
 
    function Frame_Payload_Length (Layout : Frame_Layout) return Natural
    is (if Has_Frame_Payload (Layout)
        then (Layout.Frame_Payload_Last - Layout.Frame_Payload_First) + 1
-       else 0);
+       else 0)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.Frame_Payload_First'Initialized
+       and then Layout.Frame_Payload_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns the length (in bytes) of the frame payload part of the frame
 
    function Header_IEs_In_Range
@@ -112,7 +158,13 @@ is
    is (if Has_Header_IEs (Layout)
        then
          Layout.Header_IEs_First >= Buffer'First
-         and then Layout.Header_IEs_Last <= Buffer'Last);
+         and then Layout.Header_IEs_Last <= Buffer'Last)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns True if the header IEs range in the Layout is within range of
    --  Buffer.
 
@@ -121,7 +173,13 @@ is
    is (if Has_MAC_Payload (Layout)
        then
          Layout.MAC_Payload_First >= Buffer'First
-         and then Layout.MAC_Payload_Last <= Buffer'Last);
+         and then Layout.MAC_Payload_Last <= Buffer'Last)
+   with
+     Relaxed_Initialization => Layout,
+     Pre                    =>
+       Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized;
+   --  Returns True if the MAC payload is not empty;
    --  Returns True if the MAC payload range in the Layout is within range of
    --  Buffer.
 
@@ -159,7 +217,12 @@ is
                  = Layout.Header_IEs_First
                    + (Headers.Decoder_Model.Get_Header_IEs_Length (Frame)
                       - 1)))
-      with Pre => Headers.Decoder_Model.Is_MHR_Valid (Frame);
+      with
+        Relaxed_Initialization => Layout,
+        Pre                    =>
+          Headers.Decoder_Model.Is_MHR_Valid (Frame)
+          and then Layout.Header_IEs_First'Initialized
+          and then Layout.Header_IEs_Last'Initialized;
       --  Returns True if the Header_IEs_First and Header_IEs_Last indices
       --  correctly denote the header IE part of the MAC header, according to
       --  the decoder model's view of the frame.
@@ -191,9 +254,13 @@ is
                  = Frame'First
                    + (Headers.Decoder_Model.Get_MIC_Offset (Frame) - 1)))
       with
-        Pre =>
+        Relaxed_Initialization => Layout,
+        Pre                    =>
           Headers.Decoder_Model.Is_MHR_Valid (Frame)
-          and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame);
+          and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame)
+          and then Layout.MAC_Payload_First'Initialized
+          and then Layout.MAC_Payload_Last'Initialized
+          and then Layout.MAC_Payload_Last_Before_MIC'Initialized;
       --  Returns True if the MAC_Payload_First and MAC_Payload_Last indices
       --  correctly denote the MAC Payload field in the frame, according to
       --  the decoder model's view of the frame.
@@ -224,9 +291,14 @@ is
                          .Get_MAC_Payload_Content_Excluding_MIC (Frame))
                     - 1)))
       with
-        Pre =>
+        Relaxed_Initialization => Layout,
+        Pre                    =>
           Headers.Decoder_Model.Is_MHR_Valid (Frame)
-          and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame);
+          and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
+          and then Layout.MAC_Payload_First'Initialized
+          and then Layout.MAC_Payload_Last'Initialized
+          and then Layout.MAC_Payload_Last_Before_MIC'Initialized
+          and then Layout.Payload_IEs_Last'Initialized;
       --  Returns True if the Payload_IEs_Last index correctly denote the
       --  end of the payload IEs sub-field of the MAC Payload field, according
       --  to the decoder model's view of the frame.
@@ -253,10 +325,13 @@ is
                  (Layout.Frame_Payload_Last - Layout.Frame_Payload_First) + 1
                  = Headers.Decoder_Model.Get_Frame_Payload_Length (Frame)))
       with
-        Pre =>
+        Relaxed_Initialization => Layout,
+        Pre                    =>
           Headers.Decoder_Model.Is_MHR_Valid (Frame)
           and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
-          and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame);
+          and then Headers.Decoder_Model.Is_MAC_Payload_Valid (Frame)
+          and then Layout.Frame_Payload_First'Initialized
+          and then Layout.Frame_Payload_Last'Initialized;
       --  Returns True if the Frame_Payload_First and Frame_Payload_Last
       --  indices correctly denotes the Frame Payload part of the frame
       --  according to the decode model's view of the frame.
@@ -283,8 +358,11 @@ is
             Info_Elements.Headers.Lists.Formal_Model.Valid_IE_List
               (Frame (Layout.Header_IEs_First .. Layout.Header_IEs_Last)))
       with
-        Pre =>
+        Relaxed_Initialization => Layout,
+        Pre                    =>
           Headers.Decoder_Model.Is_MHR_Valid (Frame)
+          and then Layout.Header_IEs_First'Initialized
+          and then Layout.Header_IEs_Last'Initialized
           and then MAC_Header_Layout_Matches_Model (Frame, Layout);
 
       function Layout_Payload_IEs_Valid
@@ -294,16 +372,24 @@ is
             Info_Elements.Payloads.Lists.Formal_Model.Valid_IE_List
               (Frame (Layout.MAC_Payload_First .. Layout.Payload_IEs_Last)))
       with
-        Pre =>
+        Relaxed_Initialization => Layout,
+        Pre                    =>
           Headers.Decoder_Model.Is_MHR_Valid (Frame)
           and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
+          and then Layout.MAC_Payload_First'Initialized
+          and then Layout.MAC_Payload_Last'Initialized
+          and then Layout.MAC_Payload_Last_Before_MIC'Initialized
+          and then Layout.Payload_IEs_Last'Initialized
           and then Payload_IEs_Layout_Matches_Model (Frame, Layout);
 
       procedure Lemma_MAC_Header_Layout_Preserved
         (F1, F2 : Byte_Array; Layout : Frame_Layout)
       with
-        Pre  =>
+        Relaxed_Initialization => Layout,
+        Pre                    =>
           Headers.Decoder_Model.Is_MHR_Valid (F1)
+          and then Layout.Header_IEs_First'Initialized
+          and then Layout.Header_IEs_Last'Initialized
           and then MAC_Header_Layout_Matches_Model (F1, Layout)
           and then F2'First = F1'First
           and then F2'Last = F1'Last
@@ -314,15 +400,19 @@ is
             = F2
                 (F2'First
                  .. F2'First + (Headers.Decoder_Model.MHR_Length (F1) - 1)),
-        Post => MAC_Header_Layout_Matches_Model (F2, Layout);
+        Post                   => MAC_Header_Layout_Matches_Model (F2, Layout);
       --  Lemma to prove that the layout is equal between two frame buffers
       --  when the memory containing the MAC header is equal.
 
       procedure Lemma_MAC_Payload_Layout_Preserved
         (F1, F2 : Byte_Array; Layout : Frame_Layout)
       with
-        Pre  =>
+        Relaxed_Initialization => Layout,
+        Pre                    =>
           Headers.Decoder_Model.Is_MHR_Valid (F1)
+          and then Layout.MAC_Payload_First'Initialized
+          and then Layout.MAC_Payload_Last'Initialized
+          and then Layout.MAC_Payload_Last_Before_MIC'Initialized
           and then MAC_Payload_Layout_Matches_Model (F1, Layout)
           and then F2'First = F1'First
           and then F2'Last = F1'Last
@@ -333,7 +423,8 @@ is
             = F2
                 (F2'First
                  .. F2'First + (Headers.Decoder_Model.MHR_Length (F1) - 1)),
-        Post => MAC_Payload_Layout_Matches_Model (F2, Layout);
+        Post                   =>
+          MAC_Payload_Layout_Matches_Model (F2, Layout);
       --  Lemma to prove that the MAC payload layout is equal between two frame
       --  buffers when the memory containing the MAC header is equal.
 

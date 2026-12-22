@@ -183,7 +183,7 @@ is
       Beacon_Payload_First : out Positive;
       Beacon_Payload_Last  : out Natural)
    with
-     Relaxed_Initialization => PAN_Descriptor,
+     Relaxed_Initialization => (PAN_Descriptor, Layout),
      Global                 => null,
      Pre                    =>
        not PAN_Descriptor'Constrained
@@ -195,6 +195,11 @@ is
        and then
          Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Rx_Frame)
        and then MHR.Frame_Type = Beacon
+       and then Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then Layout.MAC_Payload_Last_Before_MIC'Initialized
        and then
          Frames.Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
            (Rx_Frame, Layout)
@@ -207,6 +212,7 @@ is
          (if Security_Status = Success
           then
             Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Rx_Frame)
+            and then Layout'Initialized
             and then
               Frames.Layouts.Formal_Model.Layout_Matches_Model
                 (Rx_Frame, Layout)
@@ -257,7 +263,7 @@ is
       PAN_Descriptor  : out AdaBee.MAC.MLME.SAP.PAN_Descriptor_Type;
       Status          : out Status_Code)
    with
-     Relaxed_Initialization => PAN_Descriptor,
+     Relaxed_Initialization => (PAN_Descriptor, Layout),
      Global                 => null,
      Pre                    =>
        Rx_Frame'Length <= AdaBee.PHY_Constants.Max_PHY_Packet_Size
@@ -268,6 +274,11 @@ is
        and then
          Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Rx_Frame)
        and then MHR.Frame_Type = Beacon
+       and then Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then Layout.MAC_Payload_Last_Before_MIC'Initialized
        and then
          Frames.Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
            (Rx_Frame, Layout)
@@ -280,6 +291,7 @@ is
          (if Security_Status = Success
           then
             Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Rx_Frame)
+            and then Layout'Initialized
             and then
               Frames.Layouts.Formal_Model.Layout_Matches_Model
                 (Rx_Frame, Layout)
@@ -324,7 +336,7 @@ is
       Payload_IEs_Length    : out SAP.PAN_Descriptor_Payload_Length_Number)
    with
      Inline,
-     Relaxed_Initialization => Target,
+     Relaxed_Initialization => (Target, Layout),
      Pre                    =>
        Target'First = 1
        and then Target'Last = MLME.SAP.Max_Beacon_Frame_Payload_Size
@@ -333,6 +345,11 @@ is
          in Frames.Min_MHR_Length
           + Frames.FCS_Length
           .. AdaBee.PHY_Constants.Max_PHY_Packet_Size
+       and then Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then Layout.MAC_Payload_Last_Before_MIC'Initialized
        and then
          (if Frames.Layouts.Has_Header_IEs (Layout)
           then
@@ -347,29 +364,31 @@ is
        and then
          (if Copy_MAC_Payload_Data
           then
-            (if Frames.Layouts.Has_Payload_IEs (Layout)
-             then
-               Layout.MAC_Payload_First
-               >= Rx_Frame'First + Frames.Min_MHR_Length
-               and then
-                 Layout.Payload_IEs_Last <= Rx_Frame'Last - Frames.FCS_Length
-               and then
-                 (if Frames.Layouts.Has_Header_IEs (Layout)
-                  then Layout.MAC_Payload_First > Layout.Header_IEs_Last)
-               and then Layout.MAC_Payload_First in Rx_Frame'Range
-               and then Layout.Payload_IEs_Last in Rx_Frame'Range
-               and then
-                 (if Frames.Layouts.Has_Payload_IEs (Layout)
-                  then
-                    Layout.MAC_Payload_First > Layout.Header_IEs_Last
-                    and then
-                      Frames
-                        .Info_Elements
-                        .Payloads
-                        .Payload_And_Nested_IE_Lists_Valid
-                           (Rx_Frame
-                              (Layout.MAC_Payload_First
-                               .. Layout.Payload_IEs_Last))))
+            Layout'Initialized
+            and then
+              (if Frames.Layouts.Has_Payload_IEs (Layout)
+               then
+                 Layout.MAC_Payload_First
+                 >= Rx_Frame'First + Frames.Min_MHR_Length
+                 and then
+                   Layout.Payload_IEs_Last <= Rx_Frame'Last - Frames.FCS_Length
+                 and then
+                   (if Frames.Layouts.Has_Header_IEs (Layout)
+                    then Layout.MAC_Payload_First > Layout.Header_IEs_Last)
+                 and then Layout.MAC_Payload_First in Rx_Frame'Range
+                 and then Layout.Payload_IEs_Last in Rx_Frame'Range
+                 and then
+                   (if Frames.Layouts.Has_Payload_IEs (Layout)
+                    then
+                      Layout.MAC_Payload_First > Layout.Header_IEs_Last
+                      and then
+                        Frames
+                          .Info_Elements
+                          .Payloads
+                          .Payload_And_Nested_IE_Lists_Valid
+                             (Rx_Frame
+                                (Layout.MAC_Payload_First
+                                 .. Layout.Payload_IEs_Last))))
             and then
               (if Beacon_Payload_Length > 0
                then
@@ -427,10 +446,11 @@ is
       Layout          : AdaBee.MAC.Frames.Layouts.Frame_Layout;
       Security_Status : Status_Code)
    with
-     Always_Terminates => False,
-     Global            =>
+     Always_Terminates      => False,
+     Relaxed_Initialization => Layout,
+     Global                 =>
        (In_Out => AdaBee.MAC.MLME.SAP.Indications.Transaction_Queue),
-     Pre               =>
+     Pre                    =>
        Rx_Frame'Length <= AdaBee.PHY_Constants.Max_PHY_Packet_Size
        and then Frames.Headers.Decoder_Model.Is_MHR_Valid (Rx_Frame)
        and then
@@ -439,6 +459,11 @@ is
        and then
          Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Rx_Frame)
        and then MHR.Frame_Type = Beacon
+       and then Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then Layout.MAC_Payload_Last_Before_MIC'Initialized
        and then
          Frames.Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
            (Rx_Frame, Layout)
@@ -451,6 +476,7 @@ is
          (if Security_Status = Success
           then
             Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Rx_Frame)
+            and then Layout'Initialized
             and then
               Frames.Layouts.Formal_Model.Layout_Matches_Model
                 (Rx_Frame, Layout)
@@ -1250,7 +1276,9 @@ is
          MHR : AdaBee.MAC.Frames.Headers.MAC_Header
          with Relaxed_Initialization;
 
-         Frame_Layout         : AdaBee.MAC.Frames.Layouts.Frame_Layout;
+         Frame_Layout : AdaBee.MAC.Frames.Layouts.Frame_Layout
+         with Relaxed_Initialization;
+
          Beacon_Payload_First : Positive;
          Beacon_Payload_Last  : Natural;
          Status               : Status_Code;
@@ -1279,10 +1307,6 @@ is
          then
             return;
          end if;
-
-         Frame_Layout.Payload_IEs_Last := 0;
-         Frame_Layout.Frame_Payload_First := 1;
-         Frame_Layout.Frame_Payload_Last := 0;
 
          AdaBee.MAC.MLME.Security_Procedures.Unsecure_Incoming_Frame
            (Frame               => Rx_Frame,
@@ -1495,6 +1519,11 @@ is
             Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs
               (MHR, Rx_Frame)
           and then MHR.Frame_Type = Beacon
+          and then Layout.Header_IEs_First'Initialized
+          and then Layout.Header_IEs_Last'Initialized
+          and then Layout.MAC_Payload_First'Initialized
+          and then Layout.MAC_Payload_Last'Initialized
+          and then Layout.MAC_Payload_Last_Before_MIC'Initialized
           and then
             Frames.Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
               (Rx_Frame, Layout)
@@ -1508,6 +1537,7 @@ is
             (if Security_Status = Success
              then
                Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Rx_Frame)
+               and then Layout'Initialized
                and then
                  Frames.Layouts.Formal_Model.Layout_Matches_Model
                    (Rx_Frame, Layout)

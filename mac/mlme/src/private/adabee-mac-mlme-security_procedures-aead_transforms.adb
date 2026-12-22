@@ -50,8 +50,9 @@ is
       MIC_Last         : out Natural)
    with
      Inline,
-     Global => null,
-     Pre    =>
+     Relaxed_Initialization => Layout,
+     Global                 => null,
+     Pre                    =>
        Frames.Headers.Decoder_Model.Is_MHR_Valid (Frame)
        and then MHR.Aux_Security_Header.Security_Enabled = Enabled
        and then MHR.Aux_Security_Header.Security_Level not in None | Reserved
@@ -60,10 +61,13 @@ is
          >= Frames.Headers.Encoder_Model.MHR_Length_Excluding_IEs (MHR)
        and then
          Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Frame)
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then Layout.MAC_Payload_Last_Before_MIC'Initialized
        and then
          Frames.Layouts.Formal_Model.MAC_Payload_Layout_Matches_Model
            (Frame, Layout),
-     Post   =>
+     Post                   =>
        (if Status = Success
         then
           --  Indices are in range of the Frame buffer

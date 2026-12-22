@@ -38,8 +38,9 @@ is
       Payload_IEs_Present : Boolean;
       Status              : out Status_Code)
    with
-     Global => null,
-     Pre    =>
+     Relaxed_Initialization => Layout,
+     Global                 => null,
+     Pre                    =>
        --  The MAC Header (MHR) must have been validated
        Headers.Decoder_Model.Is_MHR_Valid (Frame)
 
@@ -56,15 +57,30 @@ is
          Payload_IEs_Present
          = Headers.Decoder_Model.Is_Payload_IE_Present (Frame)
 
-       --  The positions & sizes of the header IEs and MAC header part of the
-       --  frame must already be calculated in the Layout.
+       --  The following fields in Layout must be initialized
+       and then Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then
+         Layout.MAC_Payload_Last_Before_MIC'Initialized
+
+         --  The positions & sizes of the header IEs and MAC header part of the
+         --  frame must already be calculated in the Layout.
        and then
          Layouts.Formal_Model.MAC_Header_Layout_Matches_Model (Frame, Layout)
        and then
          Layouts.Formal_Model.MAC_Payload_Layout_Matches_Model (Frame, Layout),
-     Post   =>
+     Post                   =>
+       Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then
+         Layout.MAC_Payload_Last_Before_MIC'Initialized
+
        --  Unchanged layout fields
-       Layout.Header_IEs_First = Layout'Old.Header_IEs_First
+       and then Layout.Header_IEs_First = Layout'Old.Header_IEs_First
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
@@ -89,7 +105,9 @@ is
        and then
          (if Status = Success
           then
-            Layouts.Formal_Model.Layout_Matches_Model (Frame, Layout)
+            Layout'Initialized
+
+            and then Layouts.Formal_Model.Layout_Matches_Model (Frame, Layout)
             and then Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
 
             and then

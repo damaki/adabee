@@ -451,13 +451,6 @@ is
 
       if Buffer'Length - (FCS_Length + MIC_Length) <= MHR_Length then
          Result := Malformed_Frame;
-         Layout.Header_IEs_First := 1;
-         Layout.Header_IEs_Last := 0;
-         Layout.MAC_Payload_First := 1;
-         Layout.MAC_Payload_Last := 0;
-         Layout.MAC_Payload_Last_Before_MIC := 0;
-         Layout.Frame_Payload_First := 1;
-         Layout.Frame_Payload_Last := 0;
          Has_Payload_IEs := False;
          return;
       end if;
@@ -481,12 +474,6 @@ is
          Last_IE => Last_Header_IE_Position);
 
       if Result /= Success then
-         Layout.Header_IEs_Last := 0;
-         Layout.MAC_Payload_First := 1;
-         Layout.MAC_Payload_Last := 0;
-         Layout.MAC_Payload_Last_Before_MIC := 0;
-         Layout.Frame_Payload_First := 1;
-         Layout.Frame_Payload_Last := 0;
          Has_Payload_IEs := False;
 
       else
@@ -512,10 +499,7 @@ is
            Last_Header_IE.Element_ID
            = Info_Elements.Headers.Header_Termination_1_IE;
 
-         if Has_Payload_IEs then
-            Layout.Frame_Payload_First := 1;
-            Layout.Frame_Payload_Last := 0;
-         else
+         if not Has_Payload_IEs then
             Layout.Frame_Payload_First := Layout.MAC_Payload_First;
             Layout.Frame_Payload_Last := Layout.MAC_Payload_Last_Before_MIC;
          end if;
@@ -569,15 +553,6 @@ is
             --  The MHR indicates an IE list is present, but there's no
             --  space for it in the frame.
 
-            Layout :=
-              (Header_IEs_First            => 1,
-               Header_IEs_Last             => 0,
-               MAC_Payload_First           => 1,
-               MAC_Payload_Last            => 0,
-               MAC_Payload_Last_Before_MIC => 0,
-               Payload_IEs_Last            => 0,
-               Frame_Payload_First         => 1,
-               Frame_Payload_Last          => 0);
             Has_Payload_IEs := False;
             Result := Malformed_Frame;
 
@@ -606,15 +581,6 @@ is
          pragma Assert (MIC_Length = Decoder_Model.Get_MIC_Length (Buffer));
 
          if Buffer'Length < MHR_Length + MIC_Length + FCS_Length then
-            Layout :=
-              (Header_IEs_First            => 1,
-               Header_IEs_Last             => 0,
-               MAC_Payload_First           => 1,
-               MAC_Payload_Last            => 0,
-               MAC_Payload_Last_Before_MIC => 0,
-               Payload_IEs_Last            => 0,
-               Frame_Payload_First         => 1,
-               Frame_Payload_Last          => 0);
             Has_Payload_IEs := False;
             Result := Malformed_Frame;
 
@@ -662,16 +628,6 @@ is
 
       else
          --  MHR decode failed
-
-         Layout :=
-           (Header_IEs_First            => 1,
-            Header_IEs_Last             => 0,
-            MAC_Payload_First           => 1,
-            MAC_Payload_Last            => 0,
-            MAC_Payload_Last_Before_MIC => 0,
-            Payload_IEs_Last            => 0,
-            Frame_Payload_First         => 1,
-            Frame_Payload_Last          => 0);
          Has_Payload_IEs := False;
       end if;
    end Decode_MHR;

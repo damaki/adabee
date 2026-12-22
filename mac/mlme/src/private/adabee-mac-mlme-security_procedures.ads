@@ -71,8 +71,16 @@ is
        and then
          Frames.Headers.Encoder_Model.MHR_Equal_Excluding_IEs (MHR, Frame)
 
-       --  The layout (size & position) of the MAC header and MAC payload
-       --  fields must be set correctly in the Layout record.
+       --  Layout may be partially initialized
+       and then Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then
+         Layout.MAC_Payload_Last_Before_MIC'Initialized
+
+         --  The layout (size & position) of the MAC header and MAC payload
+         --  fields must be set correctly in the Layout record.
        and then
          Frames.Layouts.Formal_Model.MAC_Header_Layout_Matches_Model
            (Frame, Layout)
@@ -92,7 +100,7 @@ is
        and then
          Payload_IEs_Present
          = Frames.Headers.Decoder_Model.Is_Payload_IE_Present (Frame))
-   with Ghost;
+   with Ghost, Relaxed_Initialization => Layout;
    --  Defines the preconditions required for the incoming frame security
    --  procedures.
    --
@@ -119,7 +127,7 @@ is
           (AdaBee.MAC.MLME.PIB.Sec_DB,
            AdaBee.MAC.MLME.Metrics.MAC_Security_Failure,
            AdaBee.Crypto.Crypto_Engine)),
-     Relaxed_Initialization => IE_Status_List,
+     Relaxed_Initialization => (IE_Status_List, Layout),
      Pre                    =>
        Incoming_Frame_Security_Preconditions
          (Frame, MHR, Layout, Payload_IEs_Present)
@@ -133,8 +141,15 @@ is
             and then IE_Status_List'Last >= Layout.Header_IEs_Last
             and then IE_Status_List'Last >= Frame'Last - Frames.FCS_Length),
      Post                   =>
-       --  Header IE and MAC payload indices in the Layout are unchanged
-       Layout.Header_IEs_First = Layout'Old.Header_IEs_First
+       Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then
+         Layout.MAC_Payload_Last_Before_MIC'Initialized
+
+         --  Header IE and MAC payload indices in the Layout are unchanged
+       and then Layout.Header_IEs_First = Layout'Old.Header_IEs_First
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
@@ -165,6 +180,7 @@ is
          (if Status = Success
           then
             IE_Status_List'Initialized
+            and then Layout'Initialized
 
             and then Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
 
@@ -222,7 +238,7 @@ private
      Global                 =>
        (Input  => AdaBee.MAC.MLME.PIB.DB,
         In_Out => (AdaBee.MAC.MLME.PIB.Sec_DB, AdaBee.Crypto.Crypto_Engine)),
-     Relaxed_Initialization => IE_Status_List,
+     Relaxed_Initialization => (IE_Status_List, Layout),
      Pre                    =>
        --  This security procedure is used when the Security Enabled field is
        --  set to one (enabled).
@@ -241,8 +257,15 @@ private
             and then IE_Status_List'Last >= Layout.Header_IEs_Last
             and then IE_Status_List'Last >= Frame'Last - Frames.FCS_Length),
      Post                   =>
-       --  Header IE and MAC payload indices in the Layout are unchanged
-       Layout.Header_IEs_First = Layout'Old.Header_IEs_First
+       Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then
+         Layout.MAC_Payload_Last_Before_MIC'Initialized
+
+         --  Header IE and MAC payload indices in the Layout are unchanged
+       and then Layout.Header_IEs_First = Layout'Old.Header_IEs_First
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
@@ -273,6 +296,7 @@ private
          (if Status = Success
           then
             IE_Status_List'Initialized
+            and then Layout'Initialized
 
             and then Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
 
@@ -305,7 +329,7 @@ private
    with
      Global                 =>
        (Input => (AdaBee.MAC.MLME.PIB.DB, AdaBee.MAC.MLME.PIB.Sec_DB)),
-     Relaxed_Initialization => IE_Status_List,
+     Relaxed_Initialization => (IE_Status_List, Layout),
      Pre                    =>
        --  This security procedure is used when the Security Enabled field is
        --  set to zero (disabled).
@@ -325,8 +349,15 @@ private
             and then IE_Status_List'Last >= Frame'Last - Frames.FCS_Length),
 
      Post                   =>
-       --  Header IE and MAC payload indices in the Layout are unchanged
-       Layout.Header_IEs_First = Layout'Old.Header_IEs_First
+       Layout.Header_IEs_First'Initialized
+       and then Layout.Header_IEs_Last'Initialized
+       and then Layout.MAC_Payload_First'Initialized
+       and then Layout.MAC_Payload_Last'Initialized
+       and then
+         Layout.MAC_Payload_Last_Before_MIC'Initialized
+
+         --  Header IE and MAC payload indices in the Layout are unchanged
+       and then Layout.Header_IEs_First = Layout'Old.Header_IEs_First
        and then Layout.Header_IEs_Last = Layout'Old.Header_IEs_Last
        and then Layout.MAC_Payload_First = Layout'Old.MAC_Payload_First
        and then Layout.MAC_Payload_Last = Layout'Old.MAC_Payload_Last
@@ -338,6 +369,7 @@ private
          (if Status = Success
           then
             IE_Status_List'Initialized
+            and then Layout'Initialized
 
             and then Frames.Headers.Decoder_Model.Is_Payload_IE_Valid (Frame)
 
