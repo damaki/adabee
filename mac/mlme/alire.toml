@@ -114,6 +114,3 @@ MAC_Counter_Octets = { type = "Integer", first = 1, last = 4, default = 4 }
 [configuration.values]
 # The MLME uses the tasking SAPs from LibSAP
 libsap.Tasking_Supported = true
-
-[[pins]]
-libsap = { path = "../../../libsap" }
