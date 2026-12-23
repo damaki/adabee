@@ -1,20 +1,20 @@
-with "config/passive_scan_nrf52840_config.gpr";
+with "config/beacon_scan_nrf52840_config.gpr";
 with "runtime_build.gpr";
 with "ravenscar_build.gpr";
 
-project Passive_Scan_Nrf52840 is
+project Beacon_Scan_Nrf52840 is
 
    for Source_Dirs use ("src/", "config/");
-   for Object_Dir use "obj/" & Passive_Scan_Nrf52840_Config.Build_Profile;
+   for Object_Dir use "obj/" & Beacon_Scan_Nrf52840_Config.Build_Profile;
    for Create_Missing_Dirs use "True";
    for Exec_Dir use "bin";
-   for Main use ("passive_scan_nrf52840.adb");
+   for Main use ("beacon_scan_nrf52840.adb");
 
    for Target use Runtime_Build'Target;
    for Runtime ("Ada") use Runtime_Build'Runtime ("Ada");
 
    package Compiler is
-      for Default_Switches ("Ada") use Passive_Scan_Nrf52840_Config.Ada_Compiler_Switches;
+      for Default_Switches ("Ada") use Beacon_Scan_Nrf52840_Config.Ada_Compiler_Switches;
    end Compiler;
 
    package Binder is
@@ -28,8 +28,8 @@ project Passive_Scan_Nrf52840 is
    package Linker is
       for Switches ("Ada") use
         ("-Wl,--gc-sections",
-         "-Wl,-Map=ed_scan_nrf52840.map",
+         "-Wl,-Map=beacon_scan_nrf52840.map",
          "-Wl,--print-memory-usage");
    end Linker;
 
-end Passive_Scan_Nrf52840;
+end Beacon_Scan_Nrf52840;
