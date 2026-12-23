@@ -2129,7 +2129,7 @@ package body AdaBee.PHY is
          PHYEND     => Clear,
          others     => <>);
 
-      RADIO_Periph.INTENSET := (END_k => Set, others => <>);
+      RADIO_Periph.INTENSET := (END_k => Set, CCABUSY => Set, others => <>);
 
       --  Configure timestamp capture on FRAMESTART
 
