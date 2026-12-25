@@ -41,6 +41,7 @@ adabee_phy = "*"
   "-gnatyx"   # Check extra parentheses
 ]
 release.style_checks = "No"
+release.runtime_checks = "None"
 
 [[depends-on]]
 adabee_common = "*"

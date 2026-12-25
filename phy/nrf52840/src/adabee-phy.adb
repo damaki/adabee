@@ -427,7 +427,8 @@ package body AdaBee.PHY is
       -- Receive Management --
       ------------------------
 
-      procedure Clear_Receive_Data;
+      procedure Clear_Receive_Data
+      with Inline;
       --  Clean out any internal state in preparation for a receive operation
 
       function Packet_Available return Boolean;
@@ -435,6 +436,15 @@ package body AdaBee.PHY is
 
       function Get_SFD_Time return Time_Units.Time;
       --  Get the timestamp of the SFD from the last packet received
+
+      procedure Receive_Now
+        (Rx_End_Time  : AdaBee.Time_Units.Time;
+         SFD_Deadline : AdaBee.Time_Units.Time);
+
+      procedure Receive_Delayed
+        (Rx_Begin_Time : AdaBee.Time_Units.Time;
+         Rx_End_Time   : AdaBee.Time_Units.Time;
+         SFD_Deadline  : AdaBee.Time_Units.Time);
 
    private
 
@@ -639,6 +649,101 @@ package body AdaBee.PHY is
       function Get_SFD_Time return Time_Units.Time
       is (SFD_Time);
 
+      -----------------
+      -- Receive_Now --
+      -----------------
+
+      procedure Receive_Now
+        (Rx_End_Time  : AdaBee.Time_Units.Time;
+         SFD_Deadline : AdaBee.Time_Units.Time)
+      is
+         Already_Expired : Boolean := False;
+      begin
+         Clear_Receive_Data;
+
+         --  Configure timestamp capture on FRAMESTART
+
+         Enable_PPI
+           (Channel => PPI_CH_Rx_FRAMESTART,
+            EEP     => To_UInt32 (RADIO_Periph.EVENTS_FRAMESTART'Address),
+            TEP     => 0);
+
+         PPI_Scheduler.Get_Capture_Task_Endpoint
+           (Channel => PPISCH_CH_Rx_Framestart,
+            TEP     => PPI_Periph.CH (PPI_CH_Rx_FRAMESTART).TEP);
+
+         --  Start the receiver
+
+         RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
+
+         if SFD_Deadline < Rx_End_Time then
+            Set_SFD_Deadline_Alarm (SFD_Deadline, Already_Expired);
+         end if;
+
+         if Already_Expired then
+            Cancel_Current_Operation;
+            Set_Event (Operation_Complete);
+
+         elsif Rx_End_Time < AdaBee.Time_Units.Time'Last then
+            Set_Rx_Window_End_Alarm (Rx_End_Time);
+         end if;
+      end Receive_Now;
+
+      ---------------------
+      -- Receive_Delayed --
+      ---------------------
+
+      procedure Receive_Delayed
+        (Rx_Begin_Time : AdaBee.Time_Units.Time;
+         Rx_End_Time   : AdaBee.Time_Units.Time;
+         SFD_Deadline  : AdaBee.Time_Units.Time)
+      is
+         Rx_Begin_Time_Adjusted : AdaBee.Time_Units.Time;
+         Already_Expired        : Boolean;
+      begin
+         Clear_Receive_Data;
+
+         if SFD_Deadline < Rx_End_Time then
+            Set_SFD_Deadline_Alarm (SFD_Deadline, Already_Expired);
+         end if;
+
+         if Already_Expired then
+            Cancel_Current_Operation;
+            Set_Event (Operation_Complete);
+
+         else
+            --  Adjust the Rx_Begin_Time based on the Rx ramp-up time so that
+            --  the Rx_Begin_Time lines up to the end of the ramp-up.
+
+            Rx_Begin_Time_Adjusted :=
+              Time_Units.Time'Base'Max (Rx_Begin_Time - RXRU_Duration, 0.0);
+
+            --  Set an alarm to start the receiver
+
+            Enable_PPI
+              (Channel => PPI_CH_Rx_Delayed_RXEN,
+               EEP     => 0,
+               TEP     => To_UInt32 (RADIO_Periph.TASKS_RXEN'Address));
+
+            PPI_Scheduler.Scheduler.Set_High_Precision_Alarm
+              (Channel         => PPISCH_CH_Rx_Start_Delayed,
+               Trigger_At      => Rx_Begin_Time_Adjusted,
+               EEP_Address     =>
+                 PPI_Periph.CH (PPI_CH_Rx_Delayed_RXEN).EEP'Address,
+               Already_Expired => Already_Expired);
+
+            if Already_Expired then
+               if RADIO_Periph.STATE.STATE = Disabled then
+                  RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
+               end if;
+            end if;
+
+            if Rx_End_Time < Time_Units.Time'Last then
+               Set_Rx_Window_End_Alarm (Rx_End_Time);
+            end if;
+         end if;
+      end Receive_Delayed;
+
       ---------------------------
       -- Check_Received_Packet --
       ---------------------------
@@ -835,84 +940,97 @@ package body AdaBee.PHY is
 
       procedure RADIO_Interrupt_Handler is
       begin
-         --  Capture FRAMESTART timestamp
+         case PHY_API_State is
 
-         if RADIO_Periph.EVENTS_FRAMESTART.EVENTS_FRAMESTART /= 0 then
-            RADIO_Periph.EVENTS_FRAMESTART :=
-              (EVENTS_FRAMESTART => 0, others => <>);
+            when Receiving       =>
+               if RADIO_Periph.EVENTS_FRAMESTART.EVENTS_FRAMESTART /= 0 then
+                  RADIO_Periph.EVENTS_FRAMESTART :=
+                    (EVENTS_FRAMESTART => 0, others => <>);
 
-            if PHY_API_State = Receiving then
-               PPI_Scheduler.Scheduler.Get_Capture_Timestamp
-                 (Channel => PPISCH_CH_Rx_Framestart, Timestamp => SFD_Time);
+                  PPI_Scheduler.Scheduler.Get_Capture_Timestamp
+                    (Channel   => PPISCH_CH_Rx_Framestart,
+                     Timestamp => SFD_Time);
 
-               SFD_Detected := True;
+                  SFD_Detected := True;
 
-               --  The receive sequence triggers FRAMESTART at the end of the
-               --  PHR, so adjust it backwards by one octet to calculate the
-               --  time at the end of the SFD.
+                  --  The receive sequence triggers FRAMESTART at the end of
+                  --  the PHR, so adjust it backwards by one octet to calculate
+                  --  the time at the end of the SFD.
 
-               SFD_Time :=
-                 SFD_Time
-                 - (Time_Units.Time_Span (Nb_Symbols_Per_Octet) / Symbol_Rate);
+                  SFD_Time :=
+                    SFD_Time
+                    - (Time_Units.Time_Span (Nb_Symbols_Per_Octet)
+                       / Symbol_Rate);
+               end if;
 
-            elsif PHY_API_State = Transmitting then
+               if RADIO_Periph.EVENTS_END.EVENTS_END /= 0 then
+                  RADIO_Periph.EVENTS_END := (EVENTS_END => 0, others => <>);
+                  Check_Received_Packet (Allow_Rx_Reenable => True);
+               end if;
 
-               --  The transmit sequence triggers FRAMESTART at the end of the
-               --  SFD, so no adjustment is needed.
+            when Transmitting    =>
 
-               PPI_Scheduler.Scheduler.Get_Capture_Timestamp
-                 (Channel => PPISCH_CH_Tx_Framestart, Timestamp => SFD_Time);
+               if RADIO_Periph.EVENTS_FRAMESTART.EVENTS_FRAMESTART /= 0 then
+                  RADIO_Periph.EVENTS_FRAMESTART :=
+                    (EVENTS_FRAMESTART => 0, others => <>);
 
-            end if;
-         end if;
+                  --  The transmit sequence triggers FRAMESTART at the end of
+                  --  the SFD, so no adjustment is needed.
 
-         --  Check for received packet
+                  PPI_Scheduler.Scheduler.Get_Capture_Timestamp
+                    (Channel   => PPISCH_CH_Tx_Framestart,
+                     Timestamp => SFD_Time);
+               end if;
 
-         if RADIO_Periph.EVENTS_END.EVENTS_END /= 0 then
-            RADIO_Periph.EVENTS_END := (EVENTS_END => 0, others => <>);
+               if RADIO_Periph.EVENTS_CCABUSY.EVENTS_CCABUSY /= 0 then
+                  RADIO_Periph.EVENTS_CCABUSY :=
+                    (EVENTS_CCABUSY => 0, others => <>);
 
-            if PHY_API_State = Receiving then
-               Check_Received_Packet (Allow_Rx_Reenable => True);
-            elsif PHY_API_State = Transmitting then
-               Transmit_End;
-            end if;
-         end if;
+                  Last_CCA_Result := Busy;
+                  Transmit_End;
+               end if;
 
-         --  Check for CCA completion
+               if RADIO_Periph.EVENTS_CCAIDLE.EVENTS_CCAIDLE /= 0 then
+                  RADIO_Periph.EVENTS_CCAIDLE :=
+                    (EVENTS_CCAIDLE => 0, others => <>);
+                  Last_CCA_Result := Clear;
+               end if;
 
-         if RADIO_Periph.EVENTS_CCABUSY.EVENTS_CCABUSY /= 0 then
-            RADIO_Periph.EVENTS_CCABUSY := (EVENTS_CCABUSY => 0, others => <>);
+               if RADIO_Periph.EVENTS_END.EVENTS_END /= 0 then
+                  RADIO_Periph.EVENTS_END := (EVENTS_END => 0, others => <>);
+                  Transmit_End;
+               end if;
 
-            Last_CCA_Result := Busy;
+            when CCA_Scan_Active =>
+               if RADIO_Periph.EVENTS_CCABUSY.EVENTS_CCABUSY /= 0 then
+                  RADIO_Periph.EVENTS_CCABUSY :=
+                    (EVENTS_CCABUSY => 0, others => <>);
 
-            if PHY_API_State = Transmitting then
-               Transmit_End;
-            elsif PHY_API_State = CCA_Scan_Active then
-               CCA_Scan_End;
-            end if;
-         end if;
+                  Last_CCA_Result := Busy;
+                  CCA_Scan_End;
+               end if;
 
-         if RADIO_Periph.EVENTS_CCAIDLE.EVENTS_CCAIDLE /= 0 then
-            RADIO_Periph.EVENTS_CCAIDLE := (EVENTS_CCAIDLE => 0, others => <>);
+               if RADIO_Periph.EVENTS_CCAIDLE.EVENTS_CCAIDLE /= 0 then
+                  RADIO_Periph.EVENTS_CCAIDLE :=
+                    (EVENTS_CCAIDLE => 0, others => <>);
 
-            Last_CCA_Result := Clear;
+                  Last_CCA_Result := Clear;
+                  CCA_Scan_End;
+               end if;
 
-            if PHY_API_State = CCA_Scan_Active then
-               CCA_Scan_End;
-            end if;
-         end if;
+            when ED_Scan_Active  =>
+               if RADIO_Periph.EVENTS_EDEND.EVENTS_EDEND /= 0 then
+                  RADIO_Periph.EVENTS_EDEND :=
+                    (EVENTS_EDEND => 0, others => <>);
 
-         --  Check for ED scan completion
+                  Radio_Operation_Completed := True;
+                  Set_Event (Operation_Complete);
+               end if;
 
-         if RADIO_Periph.EVENTS_EDEND.EVENTS_EDEND /= 0 then
-            RADIO_Periph.EVENTS_EDEND := (EVENTS_EDEND => 0, others => <>);
+            when others          =>
+               raise Program_Error;
 
-            if PHY_API_State = ED_Scan_Active then
-               Radio_Operation_Completed := True;
-               Set_Event (Operation_Complete);
-            end if;
-         end if;
-
+         end case;
       end RADIO_Interrupt_Handler;
 
    end Driver;
@@ -1484,9 +1602,7 @@ package body AdaBee.PHY is
          Tx_Time_Adjusted :=
            AdaBee.Time_Units.Time'Base'Max
              (Tx_Time
-              - RXRU_Duration
-              - CCA_Duration
-              - RX_TX_Turnaround_Duration,
+              - (RXRU_Duration + CCA_Duration + RX_TX_Turnaround_Duration),
               0.0);
       end if;
 
@@ -1656,31 +1772,15 @@ package body AdaBee.PHY is
 
    procedure Receive_Now
      (Rx_End_Time  : AdaBee.Time_Units.Time := AdaBee.Time_Units.Time'Last;
-      SFD_Deadline : AdaBee.Time_Units.Time := AdaBee.Time_Units.Time'Last)
-   is
-      Already_Expired : Boolean := False;
-
+      SFD_Deadline : AdaBee.Time_Units.Time := AdaBee.Time_Units.Time'Last) is
    begin
       PHY_API_State := Receiving;
       Radio_Operation_Completed := False;
 
       Prepare_Receive;
 
-      --  Start the receiver
-
-      RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
-
-      if SFD_Deadline < Rx_End_Time then
-         Set_SFD_Deadline_Alarm (SFD_Deadline, Already_Expired);
-      end if;
-
-      if Already_Expired then
-         Cancel_Current_Operation;
-         Driver.Set_Event (Operation_Complete);
-
-      elsif Rx_End_Time < AdaBee.Time_Units.Time'Last then
-         Set_Rx_Window_End_Alarm (Rx_End_Time);
-      end if;
+      Driver.Receive_Now
+        (Rx_End_Time => Rx_End_Time, SFD_Deadline => SFD_Deadline);
    end Receive_Now;
 
    ---------------------
@@ -1690,56 +1790,17 @@ package body AdaBee.PHY is
    procedure Receive_Delayed
      (Rx_Begin_Time : AdaBee.Time_Units.Time;
       Rx_End_Time   : AdaBee.Time_Units.Time := AdaBee.Time_Units.Time'Last;
-      SFD_Deadline  : AdaBee.Time_Units.Time := AdaBee.Time_Units.Time'Last)
-   is
-      Already_Expired        : Boolean := False;
-      Rx_Begin_Time_Adjusted : AdaBee.Time_Units.Time;
-
+      SFD_Deadline  : AdaBee.Time_Units.Time := AdaBee.Time_Units.Time'Last) is
    begin
       PHY_API_State := Receiving;
       Radio_Operation_Completed := False;
 
       Prepare_Receive;
 
-      if SFD_Deadline < Rx_End_Time then
-         Set_SFD_Deadline_Alarm (SFD_Deadline, Already_Expired);
-      end if;
-
-      if Already_Expired then
-         Cancel_Current_Operation;
-         Driver.Set_Event (Operation_Complete);
-
-      else
-         --  Adjust the Rx_Begin_Time based on the Rx ramp-up time so that the
-         --  Rx_Begin_Time lines up to the end of the ramp-up.
-
-         Rx_Begin_Time_Adjusted :=
-           Time_Units.Time'Base'Max (Rx_Begin_Time - RXRU_Duration, 0.0);
-
-         --  Set an alarm to start the receiver
-
-         Enable_PPI
-           (Channel => PPI_CH_Rx_Delayed_RXEN,
-            EEP     => 0,
-            TEP     => To_UInt32 (RADIO_Periph.TASKS_RXEN'Address));
-
-         PPI_Scheduler.Scheduler.Set_High_Precision_Alarm
-           (Channel         => PPISCH_CH_Rx_Start_Delayed,
-            Trigger_At      => Rx_Begin_Time_Adjusted,
-            EEP_Address     =>
-              PPI_Periph.CH (PPI_CH_Rx_Delayed_RXEN).EEP'Address,
-            Already_Expired => Already_Expired);
-
-         if Already_Expired then
-            if RADIO_Periph.STATE.STATE = Disabled then
-               RADIO_Periph.TASKS_RXEN := (TASKS_RXEN => 1, others => <>);
-            end if;
-         end if;
-
-         if Rx_End_Time < Time_Units.Time'Last then
-            Set_Rx_Window_End_Alarm (Rx_End_Time);
-         end if;
-      end if;
+      Driver.Receive_Delayed
+        (Rx_Begin_Time => Rx_Begin_Time,
+         Rx_End_Time   => Rx_End_Time,
+         SFD_Deadline  => SFD_Deadline);
    end Receive_Delayed;
 
    --------------------
@@ -2138,7 +2199,7 @@ package body AdaBee.PHY is
          EEP     => To_UInt32 (RADIO_Periph.EVENTS_FRAMESTART'Address),
          TEP     => 0);
 
-      PPI_Scheduler.Scheduler.Prepare_Capture
+      PPI_Scheduler.Get_Capture_Task_Endpoint
         (Channel => PPISCH_CH_Tx_Framestart,
          TEP     => PPI_Periph.CH (PPI_CH_Rx_FRAMESTART).TEP);
    end Prepare_Transmit;
@@ -2204,19 +2265,6 @@ package body AdaBee.PHY is
          others     => <>);
 
       RADIO_Periph.INTENSET := (FRAMESTART => Set, END_k => Set, others => <>);
-
-      Driver.Clear_Receive_Data;
-
-      --  Configure timestamp capture on FRAMESTART
-
-      Enable_PPI
-        (Channel => PPI_CH_Rx_FRAMESTART,
-         EEP     => To_UInt32 (RADIO_Periph.EVENTS_FRAMESTART'Address),
-         TEP     => 0);
-
-      PPI_Scheduler.Scheduler.Prepare_Capture
-        (Channel => PPISCH_CH_Rx_Framestart,
-         TEP     => PPI_Periph.CH (PPI_CH_Rx_FRAMESTART).TEP);
    end Prepare_Receive;
 
    -----------------------------------------

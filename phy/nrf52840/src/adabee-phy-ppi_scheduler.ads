@@ -43,7 +43,7 @@ is
    type Mode_Type is (Low_Power, High_Precision);
 
    subtype HP_Channel_Number is Natural range 0 .. 3;
-   subtype LP_Channel_Number is Natural range 0 .. 2;
+   subtype LP_Channel_Number is Natural range 0 .. 1;
 
    type Alarm_Data is record
       Expiry_Time : Time := 0.0;
@@ -104,16 +104,6 @@ is
       --  WARNING: This event timestamping mechanism only works while the
       --  scheduler is in High_Precision mode. It is not available in Low_Power
       --  mode.
-
-      procedure Prepare_Capture
-        (Channel : HP_Channel_Number; TEP : out UInt32);
-      --  Prepare the scheduler to timestamp a PPI event.
-      --
-      --  TEP is set to the Task Endpoint that should be timestamped when
-      --  triggered.
-      --
-      --  This cancels any high precision alarm that has been set on the
-      --  specified channel.
 
       procedure Get_Capture_Timestamp
         (Channel : HP_Channel_Number; Timestamp : out Time);
@@ -248,7 +238,7 @@ is
       --  channel is going to expire within the next RTC period. It must
       --  not be called for alarms that are in the very far future.
 
-      function Earliest_Alarm_Time (Include_Scheduled : Boolean) return Time;
+      function Earliest_Nonscheduled_Alarm_Time return Time;
       --  Get the time of the earliest pending alarm.
       --
       --  If Include_Scheduled is False then only alarms that are enabled but
@@ -258,7 +248,7 @@ is
       --
       --  If there are no matching alarms, then Time'Last is returned.
 
-      procedure Schedule_Next_Wakeup;
+      procedure Schedule_Next_Wakeup (Alarm_Time : AdaBee.Time_Units.Time);
       --  Schedule an RTC interrupt.
       --
       --  This schedules an interrupt to occur slightly before the next
@@ -282,12 +272,22 @@ is
       --  accordingly, and cleans up any high-precision alarms that have
       --  expired.
 
-      Started      : Boolean := False;
-      Current_Mode : Mode_Type := Low_Power;
-      LP_Alarms    : LP_Channel_Alarm_Data_Array := [others => <>];
-      HP_Alarms    : HP_Channel_Alarm_Data_Array := [others => <>];
-      RTC_Time_Hi  : AdaBee.Time_Units.Time := 0.0;
+      Started         : Boolean := False;
+      Current_Mode    : Mode_Type := Low_Power;
+      LP_Alarms       : LP_Channel_Alarm_Data_Array := [others => <>];
+      HP_Alarms       : HP_Channel_Alarm_Data_Array := [others => <>];
+      RTC_Time_Hi     : AdaBee.Time_Units.Time := 0.0;
+      Next_Alarm_Time : AdaBee.Time_Units.Time := AdaBee.Time_Units.Time'Last;
 
    end Scheduler;
+
+   procedure Get_Capture_Task_Endpoint
+     (Channel : HP_Channel_Number; TEP : out UInt32)
+   with Inline;
+   --  Get the task endpoint used to trigger a capture on the specified
+   --  high-precision channel.
+   --
+   --  TEP is set to the Task Endpoint that should be timestamped when
+   --  triggered.
 
 end AdaBee.PHY.PPI_Scheduler;

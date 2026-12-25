@@ -3,6 +3,8 @@
 --
 --  SPDX-License-Identifier: Apache-2.0
 --
+with System.Storage_Elements;
+
 with NRF52840.PPI;           use NRF52840.PPI;
 with AdaBee.BSP.Conversions; use AdaBee.BSP.Conversions;
 
@@ -137,7 +139,7 @@ package body AdaBee.PHY.PPI_Scheduler is
    --  by 100 us. Programming the TIMER 10 ms before, however, will result in
    --  an error of just 1 us.
 
-   Max_Sleep : constant Time_Span := 1.0; --  RTC_Overflow_Period / 2.0;
+   Max_Sleep : constant Time_Span := RTC_Overflow_Period / 2.0;
    --  Maximum amount of time between periodic wakeups for time management
 
    function Needs_Scheduling (Alarm : Alarm_Data; Now : Time) return Boolean
@@ -247,7 +249,7 @@ package body AdaBee.PHY.PPI_Scheduler is
             RTC_Periph.TASKS_CLEAR := (TASKS_CLEAR => 1, others => <>);
             RTC_Periph.TASKS_START := (TASKS_START => 1, others => <>);
 
-            Schedule_Next_Wakeup;
+            Schedule_Next_Wakeup (Earliest_Nonscheduled_Alarm_Time);
          end if;
       end Start;
 
@@ -322,34 +324,6 @@ package body AdaBee.PHY.PPI_Scheduler is
          end if;
       end Set_Mode;
 
-      ---------------------
-      -- Prepare_Capture --
-      ---------------------
-
-      procedure Prepare_Capture (Channel : HP_Channel_Number; TEP : out UInt32)
-      is
-         Addr : System.Address;
-
-      begin
-         Cancel_High_Precision_Alarm (Channel);
-
-         case Channel is
-            when 0 =>
-               Addr := TIMER_Periph.TASKS_CAPTURE_0'Address;
-
-            when 1 =>
-               Addr := TIMER_Periph.TASKS_CAPTURE_1'Address;
-
-            when 2 =>
-               Addr := TIMER_Periph.TASKS_CAPTURE_2'Address;
-
-            when 3 =>
-               Addr := TIMER_Periph.TASKS_CAPTURE_3'Address;
-         end case;
-
-         TEP := To_UInt32 (Addr);
-      end Prepare_Capture;
-
       ---------------------------
       -- Get_Capture_Timestamp --
       ---------------------------
@@ -405,10 +379,6 @@ package body AdaBee.PHY.PPI_Scheduler is
          Now : Time;
 
       begin
-         --  Cancel any previously pending alarm
-
-         Cancel_Low_Power_Alarm (Channel);
-
          --  Get the current time so we can check if the alarm time has already
          --  been reached.
 
@@ -432,7 +402,9 @@ package body AdaBee.PHY.PPI_Scheduler is
             --  otherwise schedule a wakeup shortly before the alarm expires.
 
             if Time_Span (Trigger_At - Now) > Alarm_Guard_Time then
-               Schedule_Next_Wakeup;
+               if Trigger_At < Next_Alarm_Time then
+                  Schedule_Next_Wakeup (Trigger_At);
+               end if;
 
             else
                --  Alarm time is in the near future. Schedule it now
@@ -469,10 +441,6 @@ package body AdaBee.PHY.PPI_Scheduler is
          Now_TIMER_Ticks : UInt32;
 
       begin
-         --  Cancel any previously pending alarm
-
-         Cancel_High_Precision_Alarm (Channel);
-
          --  Get the current time so we can check if the alarm time has already
          --  been reached.
 
@@ -503,7 +471,9 @@ package body AdaBee.PHY.PPI_Scheduler is
             --  otherwise schedule a wakeup shortly before the alarm expires.
 
             if Time_Span (Trigger_At - Now) > Alarm_Guard_Time then
-               Schedule_Next_Wakeup;
+               if Trigger_At < Next_Alarm_Time then
+                  Schedule_Next_Wakeup (Trigger_At);
+               end if;
 
             else
                --  Alarm time is in the near future. Schedule it now
@@ -961,17 +931,17 @@ package body AdaBee.PHY.PPI_Scheduler is
            (COMPARE => To_RTC_Ticks (Period_Offset), others => <>);
       end Schedule_Low_Power_Alarm;
 
-      -------------------------
-      -- Earliest_Alarm_Time --
-      -------------------------
+      --------------------------------------
+      -- Earliest_Nonscheduled_Alarm_Time --
+      --------------------------------------
 
-      function Earliest_Alarm_Time (Include_Scheduled : Boolean) return Time is
+      function Earliest_Nonscheduled_Alarm_Time return Time is
          Earliest_Time : Time := Time'Last;
 
       begin
          for Alarm of LP_Alarms loop
             if Alarm.Enabled
-              and then (Include_Scheduled or else not Alarm.Scheduled)
+              and then not Alarm.Scheduled
               and then Alarm.Expiry_Time < Earliest_Time
             then
                Earliest_Time := Alarm.Expiry_Time;
@@ -980,7 +950,7 @@ package body AdaBee.PHY.PPI_Scheduler is
 
          for Alarm of HP_Alarms loop
             if Alarm.Enabled
-              and then (Include_Scheduled or else not Alarm.Scheduled)
+              and then not Alarm.Scheduled
               and then Alarm.Expiry_Time < Earliest_Time
             then
                Earliest_Time := Alarm.Expiry_Time;
@@ -988,35 +958,28 @@ package body AdaBee.PHY.PPI_Scheduler is
          end loop;
 
          return Earliest_Time;
-      end Earliest_Alarm_Time;
+      end Earliest_Nonscheduled_Alarm_Time;
 
       --------------------------
       -- Schedule_Next_Wakeup --
       --------------------------
 
-      procedure Schedule_Next_Wakeup is
-         Earliest : Time;
-         Now      : Time;
-         Ticks    : UInt24;
+      procedure Schedule_Next_Wakeup (Alarm_Time : AdaBee.Time_Units.Time) is
+         Now   : Time;
+         Ticks : UInt24;
 
          Sleep_Span  : Time_Span;
          Sleep_Ticks : UInt24;
 
       begin
-         --  Determine when to next wake up.
-         --
-         --  We wake up either shortly in advance of the next alarm
-         --  (so that we have time to schedule it), or periodically within
-         --  each RTC overflow period for regular housekeeping.
-
-         Earliest := Earliest_Alarm_Time (Include_Scheduled => False);
+         Next_Alarm_Time := Alarm_Time;
 
          Read_RTC_Counter (Ticks);
          Now := RTC_Time_Hi + RTC_Time_Span (Ticks);
 
          Sleep_Span :=
            Time_Span'Min
-             (Time_Span (Earliest - Now) - Alarm_Guard_Time, Max_Sleep);
+             (Time_Span (Alarm_Time - Now) - Alarm_Guard_Time, Max_Sleep);
 
          --  Prevent negative values
 
@@ -1091,7 +1054,7 @@ package body AdaBee.PHY.PPI_Scheduler is
             end if;
          end loop;
 
-         Schedule_Next_Wakeup;
+         Schedule_Next_Wakeup (Earliest_Nonscheduled_Alarm_Time);
       end RTC_Interrupt_Handler;
 
       -----------------------------
@@ -1118,5 +1081,22 @@ package body AdaBee.PHY.PPI_Scheduler is
       end TIMER_Interrupt_Handler;
 
    end Scheduler;
+
+   -------------------------------
+   -- Get_Capture_Task_Endpoint --
+   -------------------------------
+
+   procedure Get_Capture_Task_Endpoint
+     (Channel : HP_Channel_Number; TEP : out UInt32)
+   is
+      use System.Storage_Elements;
+
+      Addr : System.Address;
+
+   begin
+      Addr :=
+        TIMER_Periph.TASKS_CAPTURE_0'Address + (4 * Storage_Offset (Channel));
+      TEP := To_UInt32 (Addr);
+   end Get_Capture_Task_Endpoint;
 
 end AdaBee.PHY.PPI_Scheduler;
