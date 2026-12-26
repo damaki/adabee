@@ -7,6 +7,7 @@ with System.Storage_Elements;
 
 with NRF52840.PPI;           use NRF52840.PPI;
 with AdaBee.BSP.Conversions; use AdaBee.BSP.Conversions;
+with AdaBee.Performance_Tracing.Aux;
 
 package body AdaBee.PHY.PPI_Scheduler is
 
@@ -1012,6 +1013,8 @@ package body AdaBee.PHY.PPI_Scheduler is
          Now             : Time;
          Now_TIMER_Ticks : UInt32;
       begin
+         Performance_Tracing.Aux.Begin_RTC_ISR;
+
          --  Clear the COMPARE channel used for the periodic wakeups
 
          RTC_Periph_EVENTS_COMPARE (RTC_CC_Idx_Periodic_Wakeup) := 0;
@@ -1055,6 +1058,8 @@ package body AdaBee.PHY.PPI_Scheduler is
          end loop;
 
          Schedule_Next_Wakeup (Earliest_Nonscheduled_Alarm_Time);
+
+         Performance_Tracing.Aux.End_RTC_ISR;
       end RTC_Interrupt_Handler;
 
       -----------------------------
@@ -1065,6 +1070,7 @@ package body AdaBee.PHY.PPI_Scheduler is
          Unused : UInt32;
 
       begin
+         Performance_Tracing.Aux.Begin_TIMER_ISR;
 
          --  Clean up any expired high precision alarms
 
@@ -1078,6 +1084,8 @@ package body AdaBee.PHY.PPI_Scheduler is
                end if;
             end if;
          end loop;
+
+         Performance_Tracing.Aux.End_TIMER_ISR;
       end TIMER_Interrupt_Handler;
 
    end Scheduler;

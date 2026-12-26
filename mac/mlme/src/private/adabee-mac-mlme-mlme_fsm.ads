@@ -102,6 +102,15 @@ is
    --  Notify the state machine that the PHY has emitted the
    --  `Operation_Complete` event.
 
+   procedure Check_PHY_Operation_Complete (FSM : in out Machine)
+   with
+     Always_Terminates => False,
+     Pre               => Valid_PHY_Active_State (FSM),
+     Post              => Valid_PHY_Active_State (FSM);
+   --  Poll the PHY to check for the Operation_Complete event. If it is set,
+   --  then process the event until it is cleared. Otherwise, if the
+   --  Operation_Complete event is not set, then do nothing.
+
 private
 
    use all type AdaBee.MAC.MLME.Scan_FSM.State_Kind;

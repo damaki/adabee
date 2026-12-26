@@ -22,6 +22,7 @@ with AdaBee.BSP.Config;
 with AdaBee.BSP.Conversions; use AdaBee.BSP.Conversions;
 with AdaBee.BSP.HFCLK_Control;
 with AdaBee.PHY.PPI_Scheduler;
+with AdaBee.Performance_Tracing.Aux;
 
 package body AdaBee.PHY is
    use Interfaces;
@@ -849,6 +850,8 @@ package body AdaBee.PHY is
 
       procedure EGU_Interrupt_Handler is
       begin
+         Performance_Tracing.Aux.Begin_EGU_ISR;
+
          --  Check for Rx_End alarm triggered
 
          if EGU_Periph_EVENTS_TRIGGERED (EGU_CH_Rx_End) /= 0 then
@@ -932,6 +935,7 @@ package body AdaBee.PHY is
             Set_Event (Alarm_2_Triggered);
          end if;
 
+         Performance_Tracing.Aux.End_EGU_ISR;
       end EGU_Interrupt_Handler;
 
       -----------------------------
@@ -940,6 +944,8 @@ package body AdaBee.PHY is
 
       procedure RADIO_Interrupt_Handler is
       begin
+         Performance_Tracing.Aux.Begin_Radio_ISR;
+
          case PHY_API_State is
 
             when Receiving       =>
@@ -1031,6 +1037,8 @@ package body AdaBee.PHY is
                raise Program_Error;
 
          end case;
+
+         Performance_Tracing.Aux.End_Radio_ISR;
       end RADIO_Interrupt_Handler;
 
    end Driver;

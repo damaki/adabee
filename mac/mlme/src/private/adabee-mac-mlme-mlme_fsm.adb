@@ -4,6 +4,8 @@
 --  SPDX-License-Identifier: Apache-2.0
 --
 
+with AdaBee.Performance_Tracing;
+
 package body AdaBee.MAC.MLME.MLME_FSM
   with SPARK_Mode
 is
@@ -120,5 +122,28 @@ is
       end case;
 
    end Notify_PHY_Operation_Complete;
+
+   ----------------------------------
+   -- Check_PHY_Operation_Complete --
+   ----------------------------------
+
+   procedure Check_PHY_Operation_Complete (FSM : in out Machine) is
+      Is_Operation_Complete : Boolean;
+   begin
+      loop
+         pragma Loop_Invariant (Valid_PHY_Active_State (FSM));
+
+         Is_Operation_Complete :=
+           AdaBee.PHY.Is_Event_Set (AdaBee.PHY.Operation_Complete);
+
+         exit when not Is_Operation_Complete;
+
+         AdaBee.PHY.Wait_For_Event (AdaBee.PHY.Operation_Complete);
+
+         AdaBee.Performance_Tracing.Begin_MLME_FSM_Processing;
+         Notify_PHY_Operation_Complete (FSM);
+         AdaBee.Performance_Tracing.End_MLME_FSM_Processing;
+      end loop;
+   end Check_PHY_Operation_Complete;
 
 end AdaBee.MAC.MLME.MLME_FSM;

@@ -7,6 +7,7 @@ with AdaBee.MAC.MLME.MLME_FSM;
 with AdaBee.MAC.MLME.SAP.Requests;
 with AdaBee.MAC.MLME.RNG;
 with AdaBee.MAC.MLME.PIB;
+with AdaBee.Performance_Tracing;
 
 package body AdaBee.MAC.MLME.Task_Control
   with SPARK_Mode
@@ -136,7 +137,10 @@ is
 
             if PHY_Events (Operation_Complete) then
                PHY_Events (Operation_Complete) := False;
+
+               Performance_Tracing.Begin_MLME_FSM_Processing;
                MLME_FSM.Notify_PHY_Operation_Complete (MLME_Machine);
+               Performance_Tracing.End_MLME_FSM_Processing;
 
             else
 
@@ -144,40 +148,36 @@ is
                --  first loop iteration. For subsequent iterations, we poll
                --  the Operation_Complete flag manually to avoid blocking.
 
-               Is_Operation_Complete_Event_Set :=
-                 AdaBee.PHY.Is_Event_Set (Operation_Complete);
+               MLME_FSM.Check_PHY_Operation_Complete (MLME_Machine);
 
-               if Is_Operation_Complete_Event_Set then
-                  AdaBee.PHY.Wait_For_Event (Operation_Complete);
-                  MLME_FSM.Notify_PHY_Operation_Complete (MLME_Machine);
+               --  Process one MLME-SAP request
 
+               PHY_Events (User_Event) := False;
+
+               Performance_Tracing.Begin_MLME_SAP_Processing;
+
+               SAP.Requests.Try_Get_Next_Request (Handle);
+
+               if not SAP.Requests.Is_Null (Handle) then
+                  case SAP.Requests.Request_Reference (Handle).Kind is
+                     when MLME_SCAN_Req  =>
+                        AdaBee.MAC.MLME.MLME_FSM.Notify_SCAN_Req
+                          (MLME_Machine, Handle);
+
+                     when MLME_RESET_Req =>
+                        AdaBee.MAC.MLME.MLME_FSM.Notify_RESET_Req
+                          (MLME_Machine, Handle);
+
+                     when MLME_SET_Req   =>
+                        AdaBee.MAC.MLME.PIB.SET_Request (Handle);
+
+                     when MLME_GET_Req   =>
+                        AdaBee.MAC.MLME.PIB.GET_Request (Handle);
+                  end case;
+                  Performance_Tracing.End_MLME_SAP_Processing;
                else
-
-                  --  Process one MLME-SAP request
-
-                  PHY_Events (User_Event) := False;
-
-                  SAP.Requests.Try_Get_Next_Request (Handle);
-
-                  if not SAP.Requests.Is_Null (Handle) then
-                     case SAP.Requests.Request_Reference (Handle).Kind is
-                        when MLME_SCAN_Req  =>
-                           AdaBee.MAC.MLME.MLME_FSM.Notify_SCAN_Req
-                             (MLME_Machine, Handle);
-
-                        when MLME_RESET_Req =>
-                           AdaBee.MAC.MLME.MLME_FSM.Notify_RESET_Req
-                             (MLME_Machine, Handle);
-
-                        when MLME_SET_Req   =>
-                           AdaBee.MAC.MLME.PIB.SET_Request (Handle);
-
-                        when MLME_GET_Req   =>
-                           AdaBee.MAC.MLME.PIB.GET_Request (Handle);
-                     end case;
-                  else
-                     exit Event_Processing_Loop;
-                  end if;
+                  Performance_Tracing.End_MLME_SAP_Processing;
+                  exit Event_Processing_Loop;
                end if;
             end if;
          end loop Event_Processing_Loop;
