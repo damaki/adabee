@@ -457,7 +457,8 @@ is
       Sec_Beacon_Security_Params,
 
       --  PHY PIB attributes
-      PHY_CCA_Mode);
+      PHY_CCA_Mode,
+      PHY_Tx_Power);
    --  Set of supported MAC PIB attributes
 
    subtype Read_Only_PIB_Attributes is PIB_Attribute_Kind
@@ -614,6 +615,9 @@ is
 
          when PHY_CCA_Mode =>
             CCA_Mode : AdaBee.PHY.CCA_Mode_Kind := AdaBee.PHY.ALOHA;
+
+         when PHY_Tx_Power =>
+            Tx_Power : AdaBee.PHY.RF_Power_dBm := 0;
 
          when Sec_Key_ID_Lookup_List =>
             Key_ID_Lookup_List_Op : Sec_Key_ID_Lookup_List_Operation :=
@@ -778,6 +782,9 @@ is
 
                when PHY_CCA_Mode =>
                   CCA_Mode : AdaBee.PHY.CCA_Mode_Kind := AdaBee.PHY.ALOHA;
+
+               when PHY_Tx_Power =>
+                  Tx_Power : AdaBee.PHY.RF_Power_dBm := 0;
 
                when Sec_Key_ID_Lookup_List =>
                   Key_Descriptor :
